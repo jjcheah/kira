@@ -16,9 +16,11 @@ class CaptureLogScreen extends StatefulWidget {
 class _CaptureLogScreenState extends State<CaptureLogScreen> {
   late Future<List<CaptureLogEntry>> _log;
 
+  /// Called on first build and whenever new notifications are processed,
+  /// so the list stays current when you come back to the app.
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _reload();
   }
 

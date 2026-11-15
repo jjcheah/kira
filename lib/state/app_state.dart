@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,14 +33,19 @@ class AppState extends ChangeNotifier {
   final Map<String, int> _seen = {};
   bool _polling = false;
 
-  AppState._(this.db, this.capture, this.prefs, this.secure);
+  /// HTTP client for AI reading; tests replace it with a fake.
+  final http.Client? aiClient;
 
-  static Future<AppState> load() async {
+  AppState._(this.db, this.capture, this.prefs, this.secure, this.aiClient);
+
+  /// Loads saved data. Tests pass their own database, capture channel and AI client.
+  static Future<AppState> load({AppDb? db, CaptureChannel? capture, http.Client? aiClient}) async {
     final s = AppState._(
-      await AppDb.open(),
-      CaptureChannel(),
+      db ?? await AppDb.open(),
+      capture ?? CaptureChannel(),
       await SharedPreferences.getInstance(),
       const FlutterSecureStorage(),
+      aiClient,
     );
     s.expenses = await s.db.allExpenses();
     s.pending = await s.db.allPending();
@@ -117,7 +123,7 @@ class AppState extends ChangeNotifier {
       reading = true;
       notifyListeners();
       try {
-        final ai = await AiParser(apiKey!).parse(trimmed);
+        final ai = await AiParser(apiKey!, client: aiClient).parse(trimmed);
         if (ai.isNotEmpty) {
           entries = ai;
           source = Source.ai;
@@ -158,9 +164,7 @@ class AppState extends ChangeNotifier {
     final amount = p.amount;
     if (amount == null || amount <= 0) return 'Add the amount first.';
     final now = DateTime.now().millisecondsSinceEpoch;
-    final secs = p.source != Source.notification && p.startedAt != null
-        ? ((now - p.startedAt!) / 100).round() / 10
-        : null;
+    final secs = entrySeconds(p);
     final e = Expense(
       id: p.id,
       amount: (amount * 100).round() / 100,
@@ -179,13 +183,7 @@ class AppState extends ChangeNotifier {
     expenses.insert(0, e);
     _sortExpenses();
 
-    if (p.category != p.suggested) {
-      final word = e.item.toLowerCase().split(RegExp(r'\s+')).first;
-      if (word.length >= 3) {
-        learned[word] = p.category;
-        await db.learn(word, p.category);
-      }
-    }
+    if (p.category != p.suggested) await _learn(e.item, p.category);
     if (p.source != Source.notification) await prefs.setString('lastPayment', p.payment);
     notifyListeners();
     return null;
@@ -206,9 +204,19 @@ class AppState extends ChangeNotifier {
         return d != 0 ? d : b.createdAt.compareTo(a.createdAt);
       });
 
+  /// Remembers that the first word of [item] means [category].
+  Future<void> _learn(String item, String category) async {
+    final word = item.toLowerCase().split(RegExp(r'\s+')).first;
+    if (word.length < 3) return;
+    learned[word] = category;
+    await db.learn(word, category);
+  }
+
   Future<void> updateExpense(Expense e) async {
     await db.upsertExpense(e);
     final i = expenses.indexWhere((x) => x.id == e.id);
+    // Changing the category of a saved expense teaches Kira too.
+    if (i >= 0 && expenses[i].category != e.category) await _learn(e.item, e.category);
     if (i >= 0) expenses[i] = e;
     _sortExpenses();
     notifyListeners();
@@ -253,8 +261,10 @@ class AppState extends ChangeNotifier {
     if (_polling) return 0;
     _polling = true;
     var added = 0;
+    var seenAny = false;
     try {
       final raws = await capture.drain();
+      seenAny = raws.isNotEmpty;
       final muted = mutedApps;
       final reader = NotificationParser(parser);
       for (final raw in raws) {
@@ -264,7 +274,10 @@ class AppState extends ChangeNotifier {
           await db.addLog(raw.package, app, text, raw.postedAt, 'muted app');
           continue;
         }
-        final key = '${raw.package}|$text';
+        // Only skip Android re-posting the *same* notification. An identical
+        // alert with a new key may be a second real payment: it goes on to the
+        // duplicate check below and is shown flagged, never dropped silently.
+        final key = '${raw.package}|${raw.key}|$text';
         final seenAt = _seen[key];
         if (seenAt != null && (raw.postedAt - seenAt).abs() < 2 * 60 * 1000) {
           await db.addLog(raw.package, app, text, raw.postedAt, 'repeat, skipped');
@@ -316,32 +329,46 @@ class AppState extends ChangeNotifier {
     } finally {
       _polling = false;
     }
-    if (added > 0) notifyListeners();
+    // Also notify when only skipped items arrived, so the capture log refreshes.
+    if (seenAny) notifyListeners();
     return added;
   }
 
   // ---------- export ----------
   /// Writes a CSV of the given month (or everything) and opens the share sheet.
   Future<void> exportCsv({String? onlyMonth}) async {
-    final list = (onlyMonth == null ? expenses : expensesIn(onlyMonth)).toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
-    String q(String s) => '"${s.replaceAll('"', '""')}"';
-    final rows = [
-      'Date,Item,Category,Paid with,Amount (RM),Source,App',
-      for (final e in list)
-        [
-          e.date,
-          q(e.item),
-          q(categoryOf(e.category).label),
-          q(paymentLabel(e.payment)),
-          e.amount.toStringAsFixed(2),
-          e.source.name,
-          q(e.app ?? ''),
-        ].join(','),
-    ];
+    final csv = buildCsv(onlyMonth == null ? expenses : expensesIn(onlyMonth));
     final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/kira-expenses-${onlyMonth ?? 'all'}.csv');
-    await file.writeAsString(rows.join('\n'));
+    await file.writeAsString(csv);
     await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], subject: 'Kira expenses'));
   }
+}
+
+/// Seconds from starting to type or speak until the entry was added: how long
+/// recording took. Time the card then waits in the inbox is not counted.
+/// Null for automatic captures.
+double? entrySeconds(PendingItem p) {
+  final started = p.startedAt;
+  if (p.source == Source.notification || started == null) return null;
+  return ((p.capturedAt - started) / 100).round() / 10;
+}
+
+/// CSV of the given expenses, oldest first, ready for Excel or Google Sheets.
+String buildCsv(Iterable<Expense> expenses) {
+  final list = expenses.toList()..sort((a, b) => a.date.compareTo(b.date));
+  String q(String s) => '"${s.replaceAll('"', '""')}"';
+  return [
+    'Date,Item,Category,Paid with,Amount (RM),Source,App',
+    for (final e in list)
+      [
+        e.date,
+        q(e.item),
+        q(categoryOf(e.category).label),
+        q(paymentLabel(e.payment)),
+        e.amount.toStringAsFixed(2),
+        e.source.name,
+        q(e.app ?? ''),
+      ].join(','),
+  ].join('\n');
 }

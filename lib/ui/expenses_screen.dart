@@ -52,7 +52,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     onPressed: () => s.shiftMonth(-1),
                     icon: const Icon(Icons.chevron_left),
                   ),
-                  Text(monthTitle(s.month)),
+                  Flexible(child: Text(monthTitle(s.month), overflow: TextOverflow.ellipsis)),
                   IconButton(
                     tooltip: 'Next month',
                     onPressed: () => s.shiftMonth(1),

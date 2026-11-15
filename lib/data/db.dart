@@ -10,8 +10,9 @@ class AppDb {
   final Database _db;
   AppDb._(this._db);
 
-  static Future<AppDb> open() async {
-    final path = p.join(await getDatabasesPath(), 'kira.db');
+  /// Opens the phone's database. Tests pass [path] (e.g. an in-memory database).
+  static Future<AppDb> open({String? path}) async {
+    path ??= p.join(await getDatabasesPath(), 'kira.db');
     final db = await openDatabase(
       path,
       version: 1,

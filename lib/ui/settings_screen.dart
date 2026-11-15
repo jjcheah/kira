@@ -135,34 +135,54 @@ class SettingsScreen extends StatelessWidget {
 
   Future<void> _editKey(BuildContext context) async {
     final s = AppScope.read(context);
-    final ctl = TextEditingController();
     final result = await showDialog<String?>(
       context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('Claude API key'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Create a key at console.anthropic.com. Usage is billed to your Anthropic account.'),
-            const SizedBox(height: 12),
-            TextField(
-              controller: ctl,
-              obscureText: true,
-              autocorrect: false,
-              decoration: const InputDecoration(labelText: 'sk-ant-…'),
-            ),
-          ],
-        ),
-        actions: [
-          if (s.apiKey != null)
-            TextButton(onPressed: () => Navigator.pop(d, ''), child: const Text('Remove key')),
-          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(d, ctl.text), child: const Text('Save')),
-        ],
-      ),
+      builder: (_) => _ApiKeyDialog(hasKey: s.apiKey != null),
     );
-    ctl.dispose();
     if (result != null) await s.setApiKey(result);
   }
+}
+
+/// Owns its text controller, so it is disposed only after the closing animation.
+class _ApiKeyDialog extends StatefulWidget {
+  final bool hasKey;
+  const _ApiKeyDialog({required this.hasKey});
+  @override
+  State<_ApiKeyDialog> createState() => _ApiKeyDialogState();
+}
+
+class _ApiKeyDialogState extends State<_ApiKeyDialog> {
+  final _ctl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Claude API key'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Create a key at console.anthropic.com. Usage is billed to your Anthropic account.'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _ctl,
+                obscureText: true,
+                autocorrect: false,
+                decoration: const InputDecoration(labelText: 'sk-ant-…'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          if (widget.hasKey) TextButton(onPressed: () => Navigator.pop(context, ''), child: const Text('Remove key')),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, _ctl.text), child: const Text('Save')),
+        ],
+      );
 }

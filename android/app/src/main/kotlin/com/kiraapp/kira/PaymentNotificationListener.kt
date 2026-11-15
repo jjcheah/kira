@@ -36,6 +36,8 @@ class PaymentNotificationListener : NotificationListenerService() {
 
         val item = JSONObject()
             .put("package", sbn.packageName)
+            // Same key = Android re-posting or updating the same notification.
+            .put("key", sbn.key)
             .put("app", appLabel(sbn.packageName, ex))
             .put("title", title)
             .put("text", body)

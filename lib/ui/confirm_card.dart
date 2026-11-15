@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../state/app_state.dart';
 import '../util.dart';
 import 'app_scope.dart';
 
@@ -41,7 +42,6 @@ class _ConfirmCardState extends State<ConfirmCard> {
     setState(() => _busy = true);
     final s = AppScope.read(context);
     final messenger = ScaffoldMessenger.of(context);
-    final started = p.startedAt;
     final err = await s.confirm(p);
     if (!mounted) return;
     setState(() => _busy = false);
@@ -49,9 +49,8 @@ class _ConfirmCardState extends State<ConfirmCard> {
       messenger.showSnackBar(SnackBar(content: Text(err)));
       return;
     }
-    final secs = p.source != Source.notification && started != null
-        ? ' · ${((DateTime.now().millisecondsSinceEpoch - started) / 1000).toStringAsFixed(1)} s'
-        : '';
+    final t = entrySeconds(p);
+    final secs = t != null && t > 0 ? ' · ${t.toStringAsFixed(1)} s' : '';
     messenger.showSnackBar(SnackBar(
       content: Text('Saved ${money(p.amount!)}$secs'),
       duration: const Duration(seconds: 2),
@@ -193,14 +192,16 @@ class _ConfirmCardState extends State<ConfirmCard> {
             ],
           ),
           const SizedBox(height: 4),
-          Row(
+          // Wrap, not Row: moves to a second line on narrow phones or large text.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               TextButton.icon(
                 onPressed: _pickDate,
                 icon: const Icon(Icons.event, size: 18),
                 label: Text(dayTitle(p.date)),
               ),
-              const Spacer(),
               if (p.raw != null)
                 TextButton(
                   onPressed: () => setState(() => _showRaw = !_showRaw),
@@ -220,8 +221,10 @@ class _ConfirmCardState extends State<ConfirmCard> {
               ),
               child: Text('$source\n\n${p.raw}', style: t.bodySmall),
             ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               OutlinedButton(
                 onPressed: _busy ? null : _discard,
@@ -231,7 +234,6 @@ class _ConfirmCardState extends State<ConfirmCard> {
                   Flag.none => 'Discard',
                 }),
               ),
-              const SizedBox(width: 8),
               FilledButton(
                 onPressed: _busy ? null : _save,
                 child: Text(flagged ? 'Save anyway' : 'Save'),
