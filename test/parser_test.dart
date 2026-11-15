@@ -1,0 +1,144 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kira/models.dart';
+import 'package:kira/parsing/ai_parser.dart';
+import 'package:kira/parsing/notification_parser.dart';
+import 'package:kira/parsing/text_parser.dart';
+
+void main() {
+  final now = DateTime(2026, 11, 15, 12);
+  const parser = TextParser();
+
+  group('quick entry', () {
+    void expectEntry(String text, double? amount, String item, String category, String? payment, String date) {
+      final e = parser.parse(text, now: now);
+      expect(e.amount, amount, reason: text);
+      expect(e.item, item, reason: text);
+      expect(e.category, category, reason: text);
+      expect(e.payment, payment, reason: text);
+      expect(e.date, date, reason: text);
+    }
+
+    test('common Malaysian phrases', () {
+      expectEntry('nasi lemak 5', 5, 'Nasi lemak', 'food', null, '2026-11-15');
+      expectEntry('Grab 18 ke office tng', 18, 'Grab office', 'transport', 'tng', '2026-11-15');
+      expectEntry('semalam petrol 50 kad', 50, 'Petrol', 'transport', 'card', '2026-11-14');
+      expectEntry('Shopee RM45.90', 45.9, 'Shopee', 'shopping', null, '2026-11-15');
+      expectEntry('99 speedmart 23.40', 23.4, '99 speedmart', 'groceries', null, '2026-11-15');
+      expectEntry('teh tarik 2 ringgit pakai boost', 2, 'Teh tarik', 'food', 'boost', '2026-11-15');
+      expectEntry('parking 50 sen', 0.5, 'Parking', 'transport', null, '2026-11-15');
+      expectEntry('sewa rumah 1,200 duitnow', 1200, 'Sewa rumah', 'bills', 'duitnow', '2026-11-15');
+      expectEntry('grabfood 32', 32, 'Grabfood', 'food', null, '2026-11-15');
+      expectEntry('kelmarin klinik 60', 60, 'Klinik', 'health', null, '2026-11-13');
+    });
+
+    test('several expenses separated by commas', () {
+      final list = parser.parseAll('kopi 4.50, roti canai 2', now: now);
+      expect(list.map((e) => e.amount), [4.5, 2]);
+      expect(list.every((e) => e.category == 'food'), isTrue);
+    });
+
+    test('no amount and unknown words', () {
+      final e = parser.parse('something random', now: now);
+      expect(e.amount, isNull);
+      expect(e.category, 'other');
+    });
+
+    test('learned words override the built-in guess', () {
+      const learned = TextParser(learned: {'grab': 'food'});
+      expect(learned.parse('grab 18', now: now).category, 'food');
+    });
+  });
+
+  // These notification texts are made up to resemble typical Malaysian bank
+  // and e-wallet alerts. Real wording varies by app and version: check the
+  // in-app Capture log and add real samples here as they are collected.
+  group('payment notifications', () {
+    const reader = NotificationParser(TextParser());
+    final at = DateTime(2026, 11, 15, 9, 30).millisecondsSinceEpoch;
+    RawNotification n(String pkg, String title, String text) =>
+        RawNotification(package: pkg, app: '', title: title, text: text, postedAt: at);
+
+    test('e-wallet payment to a merchant', () {
+      final r = reader.read(n('my.com.tngdigital.ewallet', 'Payment successful',
+          'You have paid RM12.50 to ZUS Coffee Bangsar.'));
+      expect(r.kind, NotificationKind.spending);
+      expect(r.amount, 12.5);
+      expect(r.item, 'ZUS Coffee Bangsar');
+      expect(r.category, 'food');
+      expect(r.payment, 'tng');
+      expect(r.date, '2026-11-15');
+    });
+
+    test('bank card transaction', () {
+      final r = reader.read(n('com.maybank2u.life', 'Card transaction',
+          'Your debit card was charged MYR 89.00 at SHELL JLN TUN RAZAK on 15/11.'));
+      expect(r.kind, NotificationKind.spending);
+      expect(r.amount, 89);
+      expect(r.category, 'transport');
+      expect(r.payment, 'card');
+    });
+
+    test('top-up is a transfer, not spending', () {
+      final r = reader.read(n('my.com.tngdigital.ewallet', 'Reload successful', 'You have reloaded RM50.00 into your eWallet.'));
+      expect(r.kind, NotificationKind.transfer);
+    });
+
+    test('bank payment to an e-wallet is a transfer', () {
+      final r = reader.read(n('com.maybank2u.life', 'Payment successful', "You've paid RM50.00 to Touch 'n Go eWallet."));
+      expect(r.kind, NotificationKind.transfer);
+    });
+
+    test('money received is ignored', () {
+      final r = reader.read(n('com.maybank2u.life', 'DuitNow', 'You have received RM100.00 from AHMAD.'));
+      expect(r.kind, NotificationKind.incoming);
+    });
+
+    test('promotion is ignored', () {
+      final r = reader.read(n('com.shopee.my', '11.11 deals', 'Claim your RM10 voucher now!'));
+      expect(r.kind, NotificationKind.notPayment);
+    });
+
+    test('Malay wording', () {
+      final r = reader.read(n('com.cimb.example', 'Pembayaran berjaya', 'Pembayaran RM 23.40 kepada 99 SPEEDMART telah berjaya.'));
+      expect(r.kind, NotificationKind.spending);
+      expect(r.amount, 23.4);
+      expect(r.category, 'groceries');
+      expect(r.payment, 'bank');
+    });
+
+    test('duplicate within 15 minutes is flagged', () {
+      final flag = assessDuplicate(
+        amount: 12.5,
+        postedAt: at,
+        package: 'com.maybank2u.life',
+        recent: [(amount: 12.5, at: at - 3 * 60 * 1000, app: "Touch 'n Go")],
+      );
+      expect(flag, Flag.duplicate);
+      expect(
+        assessDuplicate(amount: 12.5, postedAt: at, package: 'x', recent: [(amount: 12.5, at: at - 60 * 60 * 1000, app: null)]),
+        Flag.none,
+      );
+    });
+  });
+
+  group('AI reply decoding', () {
+    test('reads a JSON array and drops bad values', () {
+      final list = AiParser.decode(
+        'Here you go:\n[{"amount": 7.5, "item": "teh ais", "category": "food", "payment": "cash", "date": "2026-11-15"},'
+        '{"amount": null, "item": "parking", "category": "nope", "payment": "x", "date": "bad"}]',
+        now,
+      );
+      expect(list.length, 2);
+      expect(list[0].amount, 7.5);
+      expect(list[0].item, 'Teh ais');
+      expect(list[1].amount, isNull);
+      expect(list[1].category, 'other');
+      expect(list[1].payment, isNull);
+      expect(list[1].date, '2026-11-15');
+    });
+
+    test('reply without JSON fails clearly', () {
+      expect(() => AiParser.decode('Sorry, no expenses here.', now), throwsA(isA<AiParseException>()));
+    });
+  });
+}

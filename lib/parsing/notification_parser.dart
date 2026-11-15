@@ -1,0 +1,192 @@
+import '../models.dart';
+import '../util.dart';
+import 'text_parser.dart';
+
+/// A raw notification as the Android capture service hands it over.
+class RawNotification {
+  final String package;
+  final String app;
+  final String title;
+  final String text;
+  final int postedAt;
+  const RawNotification({
+    required this.package,
+    required this.app,
+    required this.title,
+    required this.text,
+    required this.postedAt,
+  });
+
+  factory RawNotification.fromJson(Map<String, dynamic> j) => RawNotification(
+        package: j['package'] as String? ?? '',
+        app: j['app'] as String? ?? '',
+        title: j['title'] as String? ?? '',
+        text: j['text'] as String? ?? '',
+        postedAt: (j['postedAt'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+      );
+
+  String get combined => [title, text].where((s) => s.trim().isNotEmpty).join('\n');
+}
+
+/// What the parser decided about a notification.
+enum NotificationKind { spending, transfer, incoming, notPayment }
+
+class NotificationReading {
+  final NotificationKind kind;
+  final double? amount;
+  final String item;
+  final String category;
+  final String payment;
+  final String date;
+  const NotificationReading({
+    required this.kind,
+    this.amount,
+    this.item = '',
+    this.category = 'other',
+    this.payment = 'bank',
+    this.date = '',
+  });
+}
+
+/// Friendly names for apps whose package names are known. Anything else
+/// falls back to the label Android reports.
+const Map<String, String> knownApps = {
+  'tngdigital': "Touch 'n Go",
+  'grabtaxi': 'Grab',
+  'shopee': 'Shopee',
+  'boost': 'Boost',
+  'maybank': 'Maybank MAE',
+  'cimb': 'CIMB',
+  'publicbank': 'Public Bank',
+  'rhb': 'RHB',
+  'hongleong': 'Hong Leong',
+  'ambank': 'AmBank',
+  'bigpay': 'BigPay',
+  'bankislam': 'Bank Islam',
+};
+
+String appName(String package, String reported) {
+  final p = package.toLowerCase();
+  for (final e in knownApps.entries) {
+    if (p.contains(e.key)) return e.value;
+  }
+  return reported.isNotEmpty ? reported : package;
+}
+
+final _amountRe = RegExp(r'(?:RM|MYR)\s?([\d,]+(?:\.\d{1,2})?)', caseSensitive: false);
+
+/// Money coming in. These are not expenses.
+const _incoming = [
+  'received', 'you have received', 'credited', 'refund', 'refunded', 'cashback',
+  'cash back', 'terima', 'diterima', 'dikreditkan', 'sent you', 'transferred to you',
+  'incoming', 'salary', 'gaji', 'reward',
+];
+
+/// Words that show money actually moved out.
+const _outgoing = [
+  'paid', 'payment', 'spent', 'purchase', 'debited', 'deducted', 'charged',
+  'transaction', 'transferred', 'sent', 'successful', 'pembayaran', 'bayaran',
+  'dibayar', 'berjaya', 'ditolak', 'top up', 'topup', 'top-up', 'reload',
+  'tambah nilai', 'auto-debit', 'auto debit', 'autodebit', 'withdrawal',
+  'pindahan', 'transfer',
+];
+
+/// Money moved into the person's own e-wallet or account. Not spending.
+const _ownTransfer = [
+  'top up', 'topup', 'top-up', 'reload', 'reloaded', 'tambah nilai', 'add money',
+  'added to your', 'own account', 'akaun sendiri', 'to your ewallet', 'to your e-wallet',
+];
+
+const _walletNames = [
+  "touch 'n go", 'touch n go', 'tng', 'grabpay', 'shopeepay', 'boost', 'bigpay', 'ewallet', 'e-wallet',
+];
+
+/// Marketing words; only skipped when no outgoing word is present.
+const _promo = ['promo', 'voucher', 'deal', 'discount', 'off ', '% off', 'win ', 'claim', 'jom'];
+
+bool _hasAny(String lower, List<String> words) => words.any(lower.contains);
+
+/// Reads Malaysian bank and e-wallet payment notifications.
+class NotificationParser {
+  final TextParser text;
+  const NotificationParser(this.text);
+
+  NotificationReading read(RawNotification n) {
+    final body = n.combined;
+    final lower = body.toLowerCase();
+    final m = _amountRe.firstMatch(body);
+    if (m == null) return const NotificationReading(kind: NotificationKind.notPayment);
+    final amount = double.tryParse(m[1]!.replaceAll(',', ''));
+    if (amount == null || amount <= 0) {
+      return const NotificationReading(kind: NotificationKind.notPayment);
+    }
+
+    if (_hasAny(lower, _incoming) && !_hasAny(lower, ['paid', 'pembayaran', 'spent', 'debited'])) {
+      return const NotificationReading(kind: NotificationKind.incoming);
+    }
+    if (!_hasAny(lower, _outgoing)) return const NotificationReading(kind: NotificationKind.notPayment);
+    if (_hasAny(lower, _promo) && !_hasAny(lower, ['paid', 'debited', 'pembayaran', 'successful', 'berjaya'])) {
+      return const NotificationReading(kind: NotificationKind.notPayment);
+    }
+
+    final found = _merchant(body);
+    // Paying an e-wallet from a bank app is a top-up, not spending.
+    final toWallet = found != null && _hasAny(found.toLowerCase(), _walletNames);
+    final transfer = _hasAny(lower, _ownTransfer) || toWallet;
+    final app = appName(n.package, n.app);
+    final merchant = found ?? (transfer ? 'Top-up' : app);
+    final category = text.guessCategory('$merchant $body');
+    return NotificationReading(
+      kind: transfer ? NotificationKind.transfer : NotificationKind.spending,
+      amount: amount,
+      item: capitalize(merchant),
+      category: category,
+      payment: _payment(n.package, lower),
+      date: isoDay(DateTime.fromMillisecondsSinceEpoch(n.postedAt)),
+    );
+  }
+
+  /// The merchant usually follows "to", "at" or "kepada".
+  static String? _merchant(String body) {
+    final m = RegExp(
+      r'\b(?:to|at|kepada|di|for|merchant:?)\s+([A-Za-z0-9&][^\n.,;!]{1,40})',
+      caseSensitive: false,
+    ).firstMatch(body);
+    if (m == null) return null;
+    var s = m[1]!;
+    s = s.split(RegExp(r'\s+(?:on|using|via|with|ref|from|dengan|pada|melalui|is|was|has)\b', caseSensitive: false)).first;
+    s = s.replaceAll(_amountRe, '').trim();
+    if (s.isEmpty || RegExp(r'^(your|you|akaun|account)\b', caseSensitive: false).hasMatch(s)) return null;
+    return s.length > 40 ? s.substring(0, 40).trim() : s;
+  }
+
+  static String _payment(String package, String lower) {
+    final p = package.toLowerCase();
+    if (lower.contains('duitnow')) return 'duitnow';
+    if (p.contains('tngdigital')) return 'tng';
+    if (p.contains('grab')) return 'grabpay';
+    if (p.contains('shopee')) return 'shopeepay';
+    if (p.contains('boost')) return 'boost';
+    if (_hasAny(lower, ['card', 'kad', 'visa', 'mastercard', 'debit card', 'credit card'])) return 'card';
+    return 'bank';
+  }
+}
+
+/// Decides whether a new capture repeats one already captured or saved.
+/// A payment often shows up twice: once from the bank and once from the
+/// e-wallet or merchant app, within a few minutes of each other.
+Flag assessDuplicate({
+  required double amount,
+  required int postedAt,
+  required String package,
+  required Iterable<({double amount, int at, String? app})> recent,
+  Duration window = const Duration(minutes: 15),
+}) {
+  for (final r in recent) {
+    if ((r.amount - amount).abs() < 0.005 &&
+        (r.at - postedAt).abs() <= window.inMilliseconds) {
+      return Flag.duplicate;
+    }
+  }
+  return Flag.none;
+}
