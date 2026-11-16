@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/capture_channel.dart';
+import '../data/csv.dart';
 import '../data/db.dart';
 import '../models.dart';
 import '../parsing/ai_parser.dart';
@@ -326,25 +327,10 @@ class AppState extends ChangeNotifier {
   // ---------- export ----------
   /// Writes a CSV of the given month (or everything) and opens the share sheet.
   Future<void> exportCsv({String? onlyMonth}) async {
-    final list = (onlyMonth == null ? expenses : expensesIn(onlyMonth)).toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
-    String q(String s) => '"${s.replaceAll('"', '""')}"';
-    final rows = [
-      'Date,Item,Category,Paid with,Amount (RM),Source,App',
-      for (final e in list)
-        [
-          e.date,
-          q(e.item),
-          q(categoryOf(e.category).label),
-          q(paymentLabel(e.payment)),
-          e.amount.toStringAsFixed(2),
-          e.source.name,
-          q(e.app ?? ''),
-        ].join(','),
-    ];
+    final list = (onlyMonth == null ? expenses : expensesIn(onlyMonth)).toList();
     final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/kira-expenses-${onlyMonth ?? 'all'}.csv');
-    await file.writeAsString(rows.join('\n'));
-    await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], subject: 'Kira expenses'));
+    final file = File('${dir.path}/kira-records-${onlyMonth ?? 'all'}.csv');
+    await file.writeAsString(expensesCsv(list));
+    await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], subject: 'Kira records'));
   }
 }
