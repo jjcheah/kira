@@ -162,7 +162,8 @@ class _ConfirmCardState extends State<ConfirmCard> {
                     color: _isIn ? moneyInColor : null,
                   ),
                   decoration: InputDecoration(
-                    prefixText: _isIn ? '+ RM ' : 'RM ',
+                    // No "+" here: it would push large amounts out of the box. Green says "in".
+                    prefixText: 'RM ',
                     prefixStyle: _isIn ? const TextStyle(color: moneyInColor) : null,
                     hintText: '0.00',
                     labelText: 'Amount',
