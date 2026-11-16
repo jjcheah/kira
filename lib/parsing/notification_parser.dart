@@ -90,7 +90,7 @@ const _incoming = [
 const _outgoing = [
   'paid', 'payment', 'spent', 'purchase', 'debited', 'deducted', 'charged',
   'transaction', 'transferred', 'sent', 'successful', 'pembayaran', 'bayaran',
-  'dibayar', 'berjaya', 'ditolak', 'top up', 'topup', 'top-up', 'reload',
+  'dibayar', 'membayar', 'berjaya', 'ditolak', 'top up', 'topup', 'top-up', 'reload',
   'tambah nilai', 'auto-debit', 'auto debit', 'autodebit', 'withdrawal',
   'pindahan', 'transfer',
 ];
@@ -104,6 +104,16 @@ const _ownTransfer = [
 const _walletNames = [
   "touch 'n go", 'touch n go', 'tng', 'grabpay', 'shopeepay', 'boost', 'bigpay', 'ewallet', 'e-wallet',
 ];
+
+/// Words that show the person paid, so the notification is not money in.
+const _paidOut = ['paid', 'pembayaran', 'spent', 'debited', 'membayar', 'purchase', 'charged', 'deducted'];
+
+/// "Payment" is money out unless someone sent it to you ("a payment of RM50 from AHMAD").
+const _paymentWords = ['payment', 'bayaran'];
+const _sentBy = ['from ', 'daripada '];
+
+/// Received, but not money.
+const _notMoney = ['voucher', 'baucar', 'points', 'mata ganjaran'];
 
 /// Marketing words; only skipped when no outgoing word is present.
 const _promo = ['promo', 'voucher', 'deal', 'discount', 'off ', '% off', 'win ', 'claim', 'jom'];
@@ -128,8 +138,12 @@ class NotificationParser {
       return const NotificationReading(kind: NotificationKind.notPayment);
     }
 
-    if (_hasAny(lower, _incoming) && !_hasAny(lower, ['paid', 'pembayaran', 'spent', 'debited'])) {
-      if (_hasAny(lower, _promo) && !_hasAny(lower, _arrived)) {
+    // "Terima kasih" is thank you, not "receive". The sender's own reference can say anything.
+    final cue = lower.replaceAll('terima kasih', ' ');
+    final head = cue.split(RegExp(r'\b(?:ref|reference|rujukan)\b')).first;
+    final paidOut = _hasAny(head, _paidOut) || (_hasAny(head, _paymentWords) && !_hasAny(head, _sentBy));
+    if (_hasAny(cue, _incoming) && !paidOut) {
+      if (_hasAny(cue, _notMoney) || (_hasAny(lower, _promo) && !_hasAny(lower, _arrived))) {
         return const NotificationReading(kind: NotificationKind.notPayment);
       }
       return _incomingReading(n, body, lower, amount);

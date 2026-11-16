@@ -221,7 +221,9 @@ class TextParser {
       payment = pay.$2;
       rest = rest.replaceFirstMapped(_wordRe(pay.$1), (m) => m[1] ?? '');
     }
-    final category = guessCategory(segment);
+    // Income words decide in or out; learned words only pick the type within that.
+    final direction = _longest(segment.toLowerCase(), _incomePairs) != null ? Direction.moneyIn : Direction.moneyOut;
+    final category = guessCategory(segment, direction: direction);
     for (final f in _filler) {
       rest = rest.replaceAllMapped(
         RegExp('(^|\\s)${RegExp.escape(f)}(?=\\s|\$)', caseSensitive: false),
@@ -236,7 +238,7 @@ class TextParser {
       category: category,
       payment: payment,
       date: daysAgoIso(days, now),
-      direction: directionOfCategory(category),
+      direction: direction,
     );
   }
 

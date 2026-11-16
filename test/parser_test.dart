@@ -73,7 +73,23 @@ void main() {
     test('a learned word from the other direction is ignored when the direction is fixed', () {
       const p = TextParser(learned: {'grab': 'salary'});
       expect(p.guessCategory('grab 18', direction: Direction.moneyOut), 'transport');
-      expect(p.parse('grab 18', now: now).category, 'salary');
+    });
+
+    test('learned words pick the type but never flip a typed note between in and out', () {
+      void expectTyped(Map<String, String> learned, String text, Direction direction, String category) {
+        final e = TextParser(learned: learned).parse(text, now: now);
+        expect((e.direction, e.category), (direction, category), reason: '$learned $text');
+      }
+
+      // Learned after flipping "ayah 300" to In: a gift for Dad is still spending.
+      expectTyped({'ayah': 'from_others'}, 'bagi ayah 300', Direction.moneyOut, 'family');
+      expectTyped({'ayah': 'from_others'}, 'beli hadiah ayah 100', Direction.moneyOut, 'family');
+      // Learned from a "received RM35 from Grab" card retyped as side income.
+      expectTyped({'grab': 'side'}, 'grab 18', Direction.moneyOut, 'transport');
+      // An old spending word does not turn a refund into spending.
+      expectTyped({'grab': 'food'}, 'grab refund 15', Direction.moneyIn, 'refund');
+      // Within the same direction a learned word still wins.
+      expectTyped({'freelance': 'salary'}, 'freelance 800', Direction.moneyIn, 'salary');
     });
   });
 
@@ -158,6 +174,29 @@ void main() {
       final r = reader.read(n('my.com.tngdigital.ewallet', 'Payment successful',
           'You have paid RM10.00 to Tealive. You earned RM0.10 cashback.'));
       expect((r.kind, r.direction, r.amount, r.category), (NotificationKind.spending, Direction.moneyOut, 10.0, 'food'));
+    });
+
+    test('payments, receipts and vouchers are not money in', () {
+      void expectKind(String text, NotificationKind kind) {
+        final r = reader.read(n('com.maybank2u.life', 'Notice', text));
+        expect(r.kind, kind, reason: text);
+      }
+
+      expectKind('Thank you. We have received your payment of RM85.00.', NotificationKind.spending);
+      expectKind('Terima kasih. Bayaran RM120.50 anda telah diterima.', NotificationKind.spending);
+      expectKind('Payment of RM10.00 to Tealive successful. You earned RM0.10 cashback.', NotificationKind.spending);
+      expectKind('You have been charged RM10.00 at Tealive. RM0.10 cashback credited.', NotificationKind.spending);
+      expectKind('Your purchase of RM50.00 at LAZADA was successful. You earned 50 reward points.',
+          NotificationKind.spending);
+      expectKind('Terima kasih! Anda telah membayar RM5.00 kepada KEDAI ALI.', NotificationKind.spending);
+      expectKind('You have received a RM5 voucher!', NotificationKind.notPayment);
+    });
+
+    test('money in stays money in when the reference or wording mentions paying', () {
+      final ref = reader.read(n('com.maybank2u.life', 'DuitNow', 'RM50.00 received from AHMAD. Ref: paid back makan'));
+      expect((ref.kind, ref.amount, ref.item), (NotificationKind.incoming, 50.0, 'AHMAD'));
+      final payment = reader.read(n('com.maybank2u.life', 'DuitNow', 'You have received a payment of RM50.00 from AHMAD.'));
+      expect((payment.kind, payment.item), (NotificationKind.incoming, 'AHMAD'));
     });
 
     test('promotion is ignored', () {
