@@ -101,7 +101,12 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     return Scaffold(
       body: IndexedStack(
         index: _tab,
-        children: const [HomeScreen(), ExpensesScreen(), StatsScreen(), SettingsScreen()],
+        children: [
+          HomeScreen(onOpenHistory: () => setState(() => _tab = 1)),
+          const ExpensesScreen(),
+          const StatsScreen(),
+          const SettingsScreen(),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,

@@ -6,6 +6,7 @@ import '../util.dart';
 import 'app_scope.dart';
 
 /// One item in the confirm inbox: everything pre-filled, one tap to save.
+/// Short by default; tap it to open the full form. Opens as the form when there is no amount.
 class ConfirmCard extends StatefulWidget {
   final PendingItem item;
   const ConfirmCard({super.key, required this.item});
@@ -18,6 +19,7 @@ class _ConfirmCardState extends State<ConfirmCard> {
   late final TextEditingController _item;
   bool _showRaw = false;
   bool _busy = false;
+  late bool _editing;
 
   PendingItem get p => widget.item;
 
@@ -26,6 +28,7 @@ class _ConfirmCardState extends State<ConfirmCard> {
     super.initState();
     _amount = TextEditingController(text: p.amount?.toStringAsFixed(2) ?? '');
     _item = TextEditingController(text: p.item);
+    _editing = p.amount == null;
   }
 
   @override
@@ -94,6 +97,56 @@ class _ConfirmCardState extends State<ConfirmCard> {
       Source.quick => 'Read instantly',
     };
 
+    final note = !flagged
+        ? null
+        : Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: c.tertiaryContainer,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(p.flag == Flag.transfer ? Icons.swap_horiz : Icons.copy_all,
+                    size: 18, color: c.onTertiaryContainer),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    switch (p.flag) {
+                      Flag.transfer when _isIn =>
+                        'Looks like money moved from your own account. It is not income, so it is not counted unless you save it.',
+                      Flag.transfer =>
+                        'Looks like a top-up or a transfer to your own account. It is not spending, so it is not counted unless you save it.',
+                      _ => 'The same amount was recorded a few minutes ago. This may be the same payment notified twice.',
+                    },
+                    style: t.bodySmall?.copyWith(color: c.onTertiaryContainer),
+                  ),
+                ),
+              ],
+            ),
+          );
+
+    final buttons = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        OutlinedButton(
+          onPressed: _busy ? null : _discard,
+          child: Text(switch (p.flag) {
+            Flag.transfer => _isIn ? 'Not income' : 'Not spending',
+            Flag.duplicate => 'Skip duplicate',
+            Flag.none => 'Discard',
+          }),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _save,
+          child: Text(flagged ? 'Save anyway' : 'Save'),
+        ),
+      ],
+    );
+
     return Container(
       decoration: BoxDecoration(
         color: c.surface,
@@ -101,39 +154,72 @@ class _ConfirmCardState extends State<ConfirmCard> {
         border: Border.all(color: border, width: 1.5),
       ),
       padding: const EdgeInsets.all(12),
-      child: Column(
+      child: _editing ? _form(c, t, source, note, buttons) : _short(c, t, note, buttons),
+    );
+  }
+
+  /// The short card: amount and what, one line of details, the warning, the buttons.
+  Widget _short(ColorScheme c, TextTheme t, Widget? note, Widget buttons) {
+    final details = [
+      categoryOf(p.category).label,
+      paymentLabel(p.payment),
+      dayTitle(p.date),
+      if (p.source == Source.notification && p.app != null) 'from ${p.app}',
+    ].join(' · ');
+    final amount = p.amount == null
+        ? Text('No amount', style: t.titleMedium?.copyWith(color: c.error, fontWeight: FontWeight.w700))
+        : Text(
+            '${_isIn ? '+ ' : ''}${money(p.amount!)}',
+            style: t.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: _isIn ? moneyInColor : null,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: () => setState(() => _editing = true),
+          borderRadius: BorderRadius.circular(10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Wrap: a long name goes under the amount instead of squeezing it.
+                    Wrap(
+                      spacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [amount, Text(p.item, style: t.bodyLarge)],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(details, style: t.bodySmall?.copyWith(color: c.onSurfaceVariant)),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Edit',
+                icon: const Icon(Icons.edit_outlined, size: 20),
+                onPressed: () => setState(() => _editing = true),
+              ),
+            ],
+          ),
+        ),
+        if (note != null) ...[const SizedBox(height: 8), note],
+        const SizedBox(height: 8),
+        buttons,
+      ],
+    );
+  }
+
+  /// The full form: every field can be changed.
+  Widget _form(ColorScheme c, TextTheme t, String source, Widget? note, Widget buttons) {
+    return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (flagged) ...[
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: c.tertiaryContainer,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(p.flag == Flag.transfer ? Icons.swap_horiz : Icons.copy_all,
-                      size: 18, color: c.onTertiaryContainer),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      switch (p.flag) {
-                        Flag.transfer when _isIn =>
-                          'Looks like money moved from your own account. It is not income, so it is not counted unless you save it.',
-                        Flag.transfer =>
-                          'Looks like a top-up or a transfer to your own account. It is not spending, so it is not counted unless you save it.',
-                        _ => 'The same amount was recorded a few minutes ago. This may be the same payment notified twice.',
-                      },
-                      style: t.bodySmall?.copyWith(color: c.onTertiaryContainer),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-          ],
+          if (note != null) ...[note, const SizedBox(height: 10)],
           Align(
             alignment: Alignment.centerLeft,
             child: SegmentedButton<Direction>(
@@ -269,27 +355,18 @@ class _ConfirmCardState extends State<ConfirmCard> {
               ),
               child: Text('$source\n\n${p.raw}', style: t.bodySmall),
             ),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton(
-                onPressed: _busy ? null : _discard,
-                child: Text(switch (p.flag) {
-                  Flag.transfer => _isIn ? 'Not income' : 'Not spending',
-                  Flag.duplicate => 'Skip duplicate',
-                  Flag.none => 'Discard',
-                }),
-              ),
-              FilledButton(
-                onPressed: _busy ? null : _save,
-                child: Text(flagged ? 'Save anyway' : 'Save'),
-              ),
-            ],
+          buttons,
+          Center(
+            child: TextButton.icon(
+              onPressed: () {
+                FocusScope.of(context).unfocus();
+                setState(() => _editing = false);
+              },
+              icon: const Icon(Icons.expand_less, size: 18),
+              label: const Text('Done editing'),
+            ),
           ),
         ],
-      ),
     );
   }
 }

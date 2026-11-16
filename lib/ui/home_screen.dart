@@ -6,10 +6,13 @@ import 'app_scope.dart';
 import 'confirm_card.dart';
 import 'month_summary.dart';
 import 'quick_entry_bar.dart';
+import 'today_strip.dart';
 
 /// The Record tab: quick entry, the confirm inbox and this month's summary.
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+  /// Opens the History tab; the top strip calls it.
+  final VoidCallback? onOpenHistory;
+  const HomeScreen({super.key, this.onOpenHistory});
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +55,7 @@ class HomeScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
+            TodayStrip(key: const ValueKey('today-strip'), onTap: onOpenHistory),
             const QuickEntryBar(),
             if (!s.captureEnabled) ...[
               const SizedBox(height: 12),

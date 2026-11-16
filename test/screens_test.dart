@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kira/main.dart';
 import 'package:kira/models.dart';
 import 'package:kira/state/app_state.dart';
+import 'package:intl/intl.dart';
+import 'package:kira/ui/home_screen.dart';
 import 'package:kira/ui/quick_entry_bar.dart';
 import 'package:kira/ui/settings_screen.dart';
 import 'package:kira/util.dart';
@@ -61,9 +63,8 @@ void main() {
 
     await type(tester, 'nasi lemak 5');
     expect(find.text('To confirm'), findsOneWidget);
-    expect(find.widgetWithText(TextField, '5.00'), findsOneWidget);
-    expect(find.widgetWithText(TextField, 'Nasi lemak'), findsOneWidget);
-    expect(find.text('Read instantly'), findsOneWidget);
+    expect(find.text('RM 5.00'), findsOneWidget);
+    expect(find.text('Nasi lemak'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
@@ -81,6 +82,8 @@ void main() {
     await start(tester);
     tester.view.physicalSize = const Size(1080, 2400); // 360 dp wide
     await type(tester, 'nasi lemak 5');
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
     // Normal text: side by side.
     expect(amount().top, what().top);
 
@@ -99,7 +102,9 @@ void main() {
 
     // Newest card comes first, so the kopi card is further down.
     final list = find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first;
-    await tester.scrollUntilVisible(find.widgetWithText(TextField, '4.50'), 200, scrollable: list);
+    await tester.scrollUntilVisible(find.text('RM 4.50'), 200, scrollable: list);
+    await tester.tap(find.text('RM 4.50'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, '4.50'), '5.20');
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Save all 2'), -200, scrollable: list);
@@ -112,6 +117,8 @@ void main() {
   testWidgets('a note with no amount asks for one', (tester) async {
     await start(tester);
     await type(tester, 'something random');
+    expect(find.widgetWithText(TextField, 'Amount'), findsOneWidget, reason: 'no amount, so the form is open');
+    expect(find.text('Done editing'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
     expect(find.text('Add the amount first.'), findsOneWidget);
@@ -135,14 +142,91 @@ void main() {
     await tester.pumpAndSettle();
     expect(s.pending, hasLength(1));
     expect(s.expenses, isEmpty, reason: 'the top-up is not counted');
-    expect(find.widgetWithText(TextField, 'ZUS Coffee Bangsar'), findsOneWidget);
+    expect(find.text('ZUS Coffee Bangsar'), findsOneWidget);
+    expect(find.textContaining("from Touch 'n Go"), findsOneWidget);
 
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Show notification'));
     await tester.pumpAndSettle();
     expect(find.textContaining("From Touch 'n Go notification"), findsOneWidget);
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
     expect(s.expenses.single.amount, 12.5);
+  });
+
+  testWidgets('a waiting payment is a short card; tap it to edit, Done editing to close', (tester) async {
+    final s = await start(tester);
+    await type(tester, 'nasi lemak 5');
+    expect(find.byType(TextField), findsOneWidget, reason: 'only the note box; the card has no fields');
+    expect(find.textContaining('Food & drinks · '), findsOneWidget);
+    expect(find.textContaining('Today'), findsOneWidget);
+
+    await tester.tap(find.text('Nasi lemak'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '5.00'), '6');
+    await tester.ensureVisible(find.text('Done editing'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done editing'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, '6'), findsNothing);
+    expect(find.text('RM 6.00'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(s.expenses.single.amount, 6.0);
+  });
+
+  testWidgets('money in shows green with a plus on the short card', (tester) async {
+    await start(tester);
+    await type(tester, 'gaji 4500');
+    final amount = tester.widget<Text>(find.text('+ RM 4,500.00'));
+    expect(amount.style?.color, moneyInColor);
+  });
+
+  testWidgets('top strip: spent today and left this month; tap opens History', (tester) async {
+    final s = await start(tester);
+    expect(find.text('Spent today'), findsNothing, reason: 'nothing recorded yet');
+
+    final now = DateTime.now();
+    final lastMonth = monthKey(DateTime(now.year, now.month - 1));
+    Expense rec(double amount, String category, String date) => Expense(
+          id: newId(), amount: amount, item: category, category: category, payment: 'cash',
+          date: date, createdAt: 1,
+        );
+    await tester.runAsync(() async {
+      await s.restoreExpense(rec(12.50, 'food', today));
+      await s.restoreExpense(rec(100, 'salary', today).copyWith(direction: Direction.moneyIn));
+      await s.restoreExpense(rec(40, 'transport', '$lastMonth-01'));
+    });
+    await tester.pumpAndSettle();
+    final strip = find.byKey(const ValueKey('today-strip'));
+    expect(find.descendant(of: strip, matching: find.text('Spent today')), findsOneWidget);
+    expect(find.descendant(of: strip, matching: find.text('RM 12.50')), findsOneWidget);
+    expect(find.descendant(of: strip, matching: find.text('Left in ${DateFormat('MMMM').format(now)}')), findsOneWidget);
+    expect(find.descendant(of: strip, matching: find.text('RM 87.50')), findsOneWidget);
+
+    await tester.tap(strip);
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 1);
+  });
+
+  testWidgets('top strip shows a negative month in red, and fits with large text', (tester) async {
+    final s = await start(tester);
+    tester.view.physicalSize = const Size(1080, 2400); // 360 dp wide
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.runAsync(() => s.restoreExpense(Expense(
+          id: newId(), amount: 1234.56, item: 'Rent', category: 'bills', payment: 'duitnow',
+          date: today, createdAt: 1,
+        )));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final left = tester.widget<Text>(find.descendant(
+        of: find.byKey(const ValueKey('today-strip')), matching: find.text('− RM 1,234.56')));
+    expect(left.style?.color, Theme.of(tester.element(find.byType(HomeScreen))).colorScheme.error);
   });
 
   testWidgets('expenses tab: list, search, edit, delete and undo', (tester) async {
