@@ -118,7 +118,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
           const NavigationDestination(
             icon: Icon(Icons.receipt_long_outlined),
             selectedIcon: Icon(Icons.receipt_long),
-            label: 'Expenses',
+            label: 'History',
           ),
           const NavigationDestination(
             icon: Icon(Icons.settings_outlined),

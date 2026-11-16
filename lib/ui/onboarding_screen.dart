@@ -49,7 +49,7 @@ class OnboardingScreen extends StatelessWidget {
             Text('Record every ringgit in seconds.', style: t.titleLarge),
             const SizedBox(height: 28),
             point(Icons.notifications_active_outlined, 'Payments record themselves',
-                'When your bank or e-wallet app sends a payment notification, Kira reads the amount and shop for you.'),
+                'When your bank or e-wallet app sends a payment or money-received notification, Kira reads the amount for you.'),
             point(Icons.mic_none, 'Cash takes 2 seconds',
                 'Type or say "nasi lemak 5". Malay, English or both.'),
             point(Icons.check_circle_outline, 'You confirm with one tap',
@@ -68,7 +68,7 @@ class OnboardingScreen extends StatelessWidget {
                     ]),
                     const SizedBox(height: 8),
                     Text(
-                      'Kira reads notifications from the apps on your phone to find payments. '
+                      'Kira reads notifications from the apps on your phone to find payments and money received. '
                       'It keeps only notifications that mention an amount in RM, and ignores the rest. '
                       'Everything stays on this phone: nothing is uploaded, and Kira never asks for '
                       'your banking passwords. You can turn this off at any time in Android settings.',

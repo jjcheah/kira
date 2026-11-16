@@ -23,7 +23,7 @@ class _QuickEntryBarState extends State<QuickEntryBar> {
     'nasi lemak 5',
     'Grab 18 ke office tng',
     'kopi 4.50, roti canai 2',
-    'semalam petrol 50 kad',
+    'gaji 4500',
   ];
 
   @override
@@ -111,7 +111,7 @@ class _QuickEntryBarState extends State<QuickEntryBar> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('What did you spend?', style: Theme.of(context).textTheme.titleSmall),
+            Text('What did you spend or earn?', style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 10),
             Row(
               children: [

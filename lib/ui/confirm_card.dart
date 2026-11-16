@@ -36,6 +36,15 @@ class _ConfirmCardState extends State<ConfirmCard> {
 
   void _changed() => AppScope.read(context).persistPending(p);
 
+  bool get _isIn => p.direction == Direction.moneyIn;
+
+  void _setDirection(Direction d) {
+    if (d == p.direction) return;
+    final guess = AppScope.read(context).parser.guessCategory('${p.item} ${p.raw ?? ''}', direction: d);
+    setState(() => p.switchDirection(d, guess));
+    _changed();
+  }
+
   Future<void> _save() async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -53,7 +62,7 @@ class _ConfirmCardState extends State<ConfirmCard> {
         ? ' · ${((DateTime.now().millisecondsSinceEpoch - started) / 1000).toStringAsFixed(1)} s'
         : '';
     messenger.showSnackBar(SnackBar(
-      content: Text('Saved ${money(p.amount!)}$secs'),
+      content: Text('Saved ${_isIn ? '+ ' : ''}${money(p.amount!)}$secs'),
       duration: const Duration(seconds: 2),
     ));
   }
@@ -111,9 +120,13 @@ class _ConfirmCardState extends State<ConfirmCard> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      p.flag == Flag.transfer
-                          ? 'Looks like a top-up or a transfer to your own account. It is not spending, so it is not counted unless you save it.'
-                          : 'The same amount was recorded a few minutes ago. This may be the same payment notified twice.',
+                      switch (p.flag) {
+                        Flag.transfer when _isIn =>
+                          'Looks like money moved from your own account. It is not income, so it is not counted unless you save it.',
+                        Flag.transfer =>
+                          'Looks like a top-up or a transfer to your own account. It is not spending, so it is not counted unless you save it.',
+                        _ => 'The same amount was recorded a few minutes ago. This may be the same payment notified twice.',
+                      },
                       style: t.bodySmall?.copyWith(color: c.onTertiaryContainer),
                     ),
                   ),
@@ -122,6 +135,20 @@ class _ConfirmCardState extends State<ConfirmCard> {
             ),
             const SizedBox(height: 10),
           ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SegmentedButton<Direction>(
+              segments: const [
+                ButtonSegment(value: Direction.moneyOut, label: Text('Out'), icon: Icon(Icons.remove, size: 16)),
+                ButtonSegment(value: Direction.moneyIn, label: Text('In'), icon: Icon(Icons.add, size: 16)),
+              ],
+              selected: {p.direction},
+              showSelectedIcon: false,
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              onSelectionChanged: (s) => _setDirection(s.first),
+            ),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               SizedBox(
@@ -129,8 +156,17 @@ class _ConfirmCardState extends State<ConfirmCard> {
                 child: TextField(
                   controller: _amount,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
-                  decoration: const InputDecoration(prefixText: 'RM ', hintText: '0.00', labelText: 'Amount'),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                    color: _isIn ? moneyInColor : null,
+                  ),
+                  decoration: InputDecoration(
+                    prefixText: _isIn ? '+ RM ' : 'RM ',
+                    prefixStyle: _isIn ? const TextStyle(color: moneyInColor) : null,
+                    hintText: '0.00',
+                    labelText: 'Amount',
+                  ),
                   autofocus: p.amount == null,
                   onChanged: (v) {
                     final n = double.tryParse(v.replaceAll(',', '.'));
@@ -159,11 +195,13 @@ class _ConfirmCardState extends State<ConfirmCard> {
             children: [
               Expanded(
                 child: DropdownButtonFormField<String>(
+                  // Rebuilt when the direction flips, so the list and value always match.
+                  key: ValueKey(p.direction),
                   initialValue: p.category,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Category'),
                   items: [
-                    for (final cat in spendingCategories)
+                    for (final cat in categoriesFor(p.direction))
                       DropdownMenuItem(value: cat.key, child: Text(cat.label, overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: (v) {
@@ -178,7 +216,7 @@ class _ConfirmCardState extends State<ConfirmCard> {
                 child: DropdownButtonFormField<String>(
                   initialValue: p.payment,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Paid with'),
+                  decoration: InputDecoration(labelText: _isIn ? 'Received in' : 'Paid with'),
                   items: [
                     for (final pm in paymentMethods)
                       DropdownMenuItem(value: pm.key, child: Text(pm.label, overflow: TextOverflow.ellipsis)),
@@ -226,7 +264,7 @@ class _ConfirmCardState extends State<ConfirmCard> {
               OutlinedButton(
                 onPressed: _busy ? null : _discard,
                 child: Text(switch (p.flag) {
-                  Flag.transfer => 'Not spending',
+                  Flag.transfer => _isIn ? 'Not income' : 'Not spending',
                   Flag.duplicate => 'Skip duplicate',
                   Flag.none => 'Discard',
                 }),

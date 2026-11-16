@@ -6,7 +6,7 @@ import 'app_scope.dart';
 import 'expense_sheet.dart';
 import 'month_summary.dart';
 
-/// The Expenses tab: every saved expense for a month, grouped by day.
+/// The History tab: every saved record (money in and out) for a month, grouped by day.
 class ExpensesScreen extends StatefulWidget {
   const ExpensesScreen({super.key});
   @override
@@ -41,7 +41,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         title: _searching
             ? TextField(
                 autofocus: true,
-                decoration: const InputDecoration(hintText: 'Search expenses', border: InputBorder.none),
+                decoration: const InputDecoration(hintText: 'Search records', border: InputBorder.none),
                 onChanged: (v) => setState(() => _query = v),
               )
             : Row(
@@ -70,7 +70,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             }),
           ),
           IconButton(
-            tooltip: 'Add expense',
+            tooltip: 'Add record',
             icon: const Icon(Icons.add),
             onPressed: () => showExpenseSheet(context),
           ),
@@ -89,7 +89,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               child: Text(
                 _query.isEmpty
                     ? 'Nothing recorded for ${monthTitle(s.month)}.'
-                    : 'No expenses match "$_query".',
+                    : 'No records match "$_query".',
                 textAlign: TextAlign.center,
                 style: t.bodyMedium?.copyWith(color: c.onSurfaceVariant),
               ),
@@ -102,8 +102,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   Text(dayTitle(g.key).toUpperCase(),
                       style: t.labelSmall?.copyWith(color: c.onSurfaceVariant, letterSpacing: 0.6)),
                   const Spacer(),
-                  Text(money(g.value.fold<double>(0, (a, e) => a + e.amount)),
-                      style: t.labelSmall?.copyWith(color: c.onSurfaceVariant)),
+                  Text(_dayLine(g.value), style: t.labelSmall?.copyWith(color: c.onSurfaceVariant)),
                 ],
               ),
             ),
@@ -120,6 +119,18 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       ),
     );
   }
+}
+
+/// The day's spending and, when there was any, the money that came in.
+String _dayLine(List<Expense> day) {
+  var out = 0.0, inn = 0.0;
+  for (final e in day) {
+    e.direction == Direction.moneyIn ? inn += e.amount : out += e.amount;
+  }
+  return [
+    if (out > 0 || inn == 0) money(out),
+    if (inn > 0) '+ ${money(inn)} in',
+  ].join(' · ');
 }
 
 class _ExpenseTile extends StatelessWidget {
@@ -162,8 +173,12 @@ class _ExpenseTile extends StatelessWidget {
         title: Text(e.item, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: Text(
-          money(e.amount),
-          style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()]),
+          e.direction == Direction.moneyIn ? '+ ${money(e.amount)}' : money(e.amount),
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: e.direction == Direction.moneyIn ? moneyInColor : null,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
         onTap: () => showExpenseSheet(context, existing: e),
       ),

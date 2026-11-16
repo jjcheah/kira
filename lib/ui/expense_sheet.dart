@@ -4,7 +4,7 @@ import '../models.dart';
 import '../util.dart';
 import 'app_scope.dart';
 
-/// Bottom sheet to edit a saved expense, or add one with every field by hand.
+/// Bottom sheet to edit a saved record, or add one with every field by hand.
 Future<void> showExpenseSheet(BuildContext context, {Expense? existing}) => showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -22,6 +22,7 @@ class _ExpenseSheet extends StatefulWidget {
 class _ExpenseSheetState extends State<_ExpenseSheet> {
   late final TextEditingController _amount;
   late final TextEditingController _item;
+  late Direction _direction;
   late String _category;
   late String _payment;
   late String _date;
@@ -33,6 +34,7 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
     final e = widget.existing;
     _amount = TextEditingController(text: e?.amount.toStringAsFixed(2) ?? '');
     _item = TextEditingController(text: e?.item ?? '');
+    _direction = e?.direction ?? Direction.moneyOut;
     _category = e?.category ?? 'food';
     _payment = e?.payment ?? 'cash';
     _date = e?.date ?? isoDay(DateTime.now());
@@ -43,6 +45,16 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
     _amount.dispose();
     _item.dispose();
     super.dispose();
+  }
+
+  /// Flips In/Out; the type becomes the guess for the new direction, or its Other.
+  void _setDirection(Direction d) {
+    if (d == _direction) return;
+    final guess = AppScope.read(context).parser.guessCategory(_item.text, direction: d);
+    setState(() {
+      _direction = d;
+      _category = directionOfCategory(guess) == d ? guess : otherFor(d);
+    });
   }
 
   Future<void> _save() async {
@@ -61,6 +73,7 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
         category: _category,
         payment: _payment,
         date: _date,
+        direction: _direction,
       ));
     } else {
       await s.restoreExpense(Expense(
@@ -71,6 +84,7 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
         payment: _payment,
         date: _date,
         createdAt: DateTime.now().millisecondsSinceEpoch,
+        direction: _direction,
       ));
     }
     if (mounted) Navigator.pop(context);
@@ -79,38 +93,55 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
   @override
   Widget build(BuildContext context) {
     final e = widget.existing;
+    final isIn = _direction == Direction.moneyIn;
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(e == null ? 'Add expense' : 'Edit expense', style: Theme.of(context).textTheme.titleLarge),
+          Text(e == null ? 'Add record' : 'Edit record', style: Theme.of(context).textTheme.titleLarge),
           if (e?.source == Source.notification && e?.app != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text('Captured from ${e!.app}', style: Theme.of(context).textTheme.bodySmall),
             ),
           const SizedBox(height: 16),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SegmentedButton<Direction>(
+              segments: const [
+                ButtonSegment(value: Direction.moneyOut, label: Text('Out'), icon: Icon(Icons.remove, size: 16)),
+                ButtonSegment(value: Direction.moneyIn, label: Text('In'), icon: Icon(Icons.add, size: 16)),
+              ],
+              selected: {_direction},
+              showSelectedIcon: false,
+              onSelectionChanged: (s) => _setDirection(s.first),
+            ),
+          ),
+          const SizedBox(height: 12),
           TextField(
             controller: _amount,
             autofocus: e == null,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(prefixText: 'RM ', labelText: 'Amount', errorText: _error),
+            style: TextStyle(color: isIn ? moneyInColor : null),
+            decoration: InputDecoration(prefixText: isIn ? '+ RM ' : 'RM ', labelText: 'Amount', errorText: _error),
           ),
           const SizedBox(height: 12),
           TextField(controller: _item, decoration: const InputDecoration(labelText: 'What')),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            // Rebuilt when the direction flips, so the list and value always match.
+            key: ValueKey(_direction),
             initialValue: _category,
             decoration: const InputDecoration(labelText: 'Category'),
-            items: [for (final c in spendingCategories) DropdownMenuItem(value: c.key, child: Text(c.label))],
+            items: [for (final c in categoriesFor(_direction)) DropdownMenuItem(value: c.key, child: Text(c.label))],
             onChanged: (v) => setState(() => _category = v ?? _category),
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             initialValue: _payment,
-            decoration: const InputDecoration(labelText: 'Paid with'),
+            decoration: InputDecoration(labelText: isIn ? 'Received in' : 'Paid with'),
             items: [for (final p in paymentMethods) DropdownMenuItem(value: p.key, child: Text(p.label))],
             onChanged: (v) => setState(() => _payment = v ?? _payment),
           ),

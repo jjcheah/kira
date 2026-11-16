@@ -73,14 +73,13 @@ class HomeScreen extends StatelessWidget {
                   if (ready.length > 1)
                     TextButton(
                       onPressed: () async {
-                        var total = 0.0;
+                        var saved = 0;
                         for (final p in ready) {
-                          final amount = p.amount ?? 0;
-                          if (await s.confirm(p) == null) total += amount;
+                          if (await s.confirm(p) == null) saved++;
                         }
                         if (!context.mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Saved ${ready.length} expenses · ${money(total)}')),
+                          SnackBar(content: Text('Saved $saved record${saved == 1 ? '' : 's'}')),
                         );
                       },
                       child: Text('Save all ${ready.length}'),
