@@ -133,7 +133,9 @@ class AppState extends ChangeNotifier {
     final now = DateTime.now().millisecondsSinceEpoch;
     for (final e in entries) {
       final word = e.item.toLowerCase().split(RegExp(r'\s+')).first;
-      final cat = source == Source.ai ? (learned[word] ?? e.category) : e.category;
+      // A learned type only replaces the AI's guess if it is for the same direction.
+      final hit = learned[word];
+      final cat = source == Source.ai && hit != null && directionOfCategory(hit) == e.direction ? hit : e.category;
       final item = PendingItem(
         id: newId(),
         amount: e.amount,
@@ -145,6 +147,7 @@ class AppState extends ChangeNotifier {
         source: source,
         startedAt: startedAt ?? now,
         capturedAt: now,
+        direction: e.direction,
       );
       pending.add(item);
       await db.upsertPending(item);
@@ -173,6 +176,7 @@ class AppState extends ChangeNotifier {
       secs: secs,
       source: p.source,
       app: p.app,
+      direction: p.direction,
     );
     await db.upsertExpense(e);
     await db.deletePending(p.id);
@@ -278,7 +282,6 @@ class AppState extends ChangeNotifier {
           case NotificationKind.notPayment:
             await db.addLog(raw.package, app, text, raw.postedAt, 'not a payment');
           case NotificationKind.incoming:
-            await db.addLog(raw.package, app, text, raw.postedAt, 'money in, skipped');
           case NotificationKind.spending:
           case NotificationKind.transfer:
             final flag = r.kind == NotificationKind.transfer
@@ -287,7 +290,7 @@ class AppState extends ChangeNotifier {
                     amount: r.amount!,
                     postedAt: raw.postedAt,
                     package: raw.package,
-                    direction: Direction.moneyOut,
+                    direction: r.direction,
                     recent: [
                       for (final p in pending)
                         if (p.amount != null)
@@ -309,12 +312,17 @@ class AppState extends ChangeNotifier {
               app: app,
               raw: text,
               capturedAt: raw.postedAt,
+              direction: r.direction,
             );
             pending.add(item);
             await db.upsertPending(item);
             added++;
             await db.addLog(raw.package, app, text, raw.postedAt,
-                flag == Flag.none ? 'captured' : 'captured (${flag.name})');
+                [
+                  'captured',
+                  if (r.direction == Direction.moneyIn) '(money in)',
+                  if (flag != Flag.none) '(${flag.name})',
+                ].join(' '));
         }
       }
     } finally {
