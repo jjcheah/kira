@@ -74,6 +74,23 @@ void main() {
     expect(find.textContaining('1 expense'), findsOneWidget);
   });
 
+  testWidgets('with large text on a narrow phone, the card amount gets its own full-width row', (tester) async {
+    Rect amount() => tester.getRect(find.widgetWithText(TextField, '5.00'));
+    Rect what() => tester.getRect(find.widgetWithText(TextField, 'Nasi lemak'));
+
+    await start(tester);
+    tester.view.physicalSize = const Size(1080, 2400); // 360 dp wide
+    await type(tester, 'nasi lemak 5');
+    // Normal text: side by side.
+    expect(amount().top, what().top);
+
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(amount().bottom, lessThan(what().top));
+    expect(amount().width, what().width);
+  });
+
   testWidgets('example chip, editing the amount on the card, and Save all', (tester) async {
     final s = await start(tester);
     await tester.tap(find.widgetWithText(ActionChip, 'kopi 4.50, roti canai 2'));

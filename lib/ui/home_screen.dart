@@ -27,10 +27,14 @@ class HomeScreen extends StatelessWidget {
           if (s.captureEnabled)
             Padding(
               padding: const EdgeInsets.only(right: 12),
-              child: Chip(
-                avatar: Icon(Icons.notifications_active, size: 16, color: c.primary),
-                label: const Text('Auto-capture on'),
-                visualDensity: VisualDensity.compact,
+              // Capped so large text shortens the label instead of overflowing the bar.
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.6),
+                child: Chip(
+                  avatar: Icon(Icons.notifications_active, size: 16, color: c.primary),
+                  label: const Text('Auto-capture on', overflow: TextOverflow.ellipsis),
+                  visualDensity: VisualDensity.compact,
+                ),
               ),
             ),
         ],

@@ -148,48 +148,57 @@ class _ConfirmCardState extends State<ConfirmCard> {
             ),
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              SizedBox(
-                width: 128,
-                child: TextField(
-                  controller: _amount,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 16,
-                    color: _isIn ? moneyInColor : null,
-                  ),
-                  decoration: InputDecoration(
-                    // No "+" here: it would push large amounts out of the box. Green says "in".
-                    prefixText: 'RM ',
-                    prefixStyle: _isIn ? const TextStyle(color: moneyInColor) : null,
-                    hintText: '0.00',
-                    labelText: 'Amount',
-                  ),
-                  autofocus: p.amount == null,
-                  onChanged: (v) {
-                    final n = double.tryParse(v.replaceAll(',', '.'));
-                    p.amount = n != null && n > 0 ? n : null;
-                    _changed();
-                  },
-                  onSubmitted: (_) => _save(),
-                ),
+          LayoutBuilder(builder: (context, box) {
+            final amount = TextField(
+              controller: _amount,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 16,
+                color: _isIn ? moneyInColor : null,
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _item,
-                  decoration: const InputDecoration(labelText: 'What'),
-                  onChanged: (v) {
-                    p.item = v;
-                    _changed();
-                  },
-                  onSubmitted: (_) => _save(),
-                ),
+              decoration: InputDecoration(
+                // No "+" here: it would push large amounts out of the box. Green says "in".
+                prefixText: 'RM ',
+                prefixStyle: _isIn ? const TextStyle(color: moneyInColor) : null,
+                hintText: '0.00',
+                labelText: 'Amount',
               ),
-            ],
-          ),
+              autofocus: p.amount == null,
+              onChanged: (v) {
+                final n = double.tryParse(v.replaceAll(',', '.'));
+                p.amount = n != null && n > 0 ? n : null;
+                _changed();
+              },
+              onSubmitted: (_) => _save(),
+            );
+            final what = TextField(
+              controller: _item,
+              decoration: const InputDecoration(labelText: 'What'),
+              onChanged: (v) {
+                p.item = v;
+                _changed();
+              },
+              onSubmitted: (_) => _save(),
+            );
+            // The amount box grows with the text size; when it would take half the card,
+            // it gets its own row so amounts are never cut off.
+            // Measured at the amount's 16 px: Android scales large sizes less than small ones.
+            final amountWidth = 128 * MediaQuery.textScalerOf(context).scale(16) / 16;
+            if (amountWidth > box.maxWidth / 2) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [amount, const SizedBox(height: 8), what],
+              );
+            }
+            return Row(
+              children: [
+                SizedBox(width: amountWidth, child: amount),
+                const SizedBox(width: 8),
+                Expanded(child: what),
+              ],
+            );
+          }),
           const SizedBox(height: 8),
           Row(
             children: [
