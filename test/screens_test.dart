@@ -221,6 +221,43 @@ void main() {
     expect(find.text('Nothing recorded for $prev.'), findsOneWidget);
   });
 
+  testWidgets('stats: spending per month, and what it went on', (tester) async {
+    final s = await start(tester);
+    final now = DateTime.now();
+    final thisMonth = monthKey(now), lastMonth = monthKey(DateTime(now.year, now.month - 1));
+    Expense rec(double amount, String category, String month) => Expense(
+          id: newId(), amount: amount, item: category, category: category, payment: 'cash',
+          date: '$month-01', createdAt: 1,
+        );
+    await tester.runAsync(() async {
+      await s.restoreExpense(rec(45.90, 'transport', lastMonth));
+      await s.restoreExpense(rec(12.50, 'food', thisMonth));
+      await s.restoreExpense(rec(4500, 'salary', thisMonth).copyWith(direction: Direction.moneyIn));
+    });
+    await tester.tap(find.text('Stats'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Spent per month'), findsOneWidget);
+    expect(find.text('avg RM 45.90'), findsOneWidget);
+    expect(find.byKey(ValueKey('stats-month-$lastMonth')), findsOneWidget);
+    // This month is picked first; money in is not spending.
+    expect(find.text('Food & drinks'), findsOneWidget);
+    expect(find.textContaining('vs avg'), findsNothing); // half a month is not compared with whole ones
+    expect(find.text('Salary'), findsNothing);
+    // A screen reader reads the month and its total, not the bar's percentage.
+    final semantics = tester.ensureSemantics();
+    final row = tester.getSemantics(find.byKey(ValueKey('stats-month-$lastMonth')));
+    expect(row.label, contains('RM 45.90'));
+    expect(row.value, isEmpty);
+    semantics.dispose();
+
+    await tester.tap(find.byKey(ValueKey('stats-month-$lastMonth')));
+    await tester.pumpAndSettle();
+    expect(find.text('Transport'), findsOneWidget);
+    expect(find.text('same as avg'), findsOneWidget);
+    expect(find.text('Food & drinks'), findsNothing);
+  });
+
   testWidgets('settings: capture log, muting an app, forgetting learned words', (tester) async {
     final cap = FakeCapture()..post('com.shopee.my', '11.11 deals', 'Claim your RM10 voucher now!');
     final s = await start(tester, capture: cap);

@@ -6,6 +6,7 @@ import 'ui/expenses_screen.dart';
 import 'ui/home_screen.dart';
 import 'ui/onboarding_screen.dart';
 import 'ui/settings_screen.dart';
+import 'ui/stats_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -100,7 +101,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     return Scaffold(
       body: IndexedStack(
         index: _tab,
-        children: const [HomeScreen(), ExpensesScreen(), SettingsScreen()],
+        children: const [HomeScreen(), ExpensesScreen(), StatsScreen(), SettingsScreen()],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
@@ -119,6 +120,11 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
             icon: Icon(Icons.receipt_long_outlined),
             selectedIcon: Icon(Icons.receipt_long),
             label: 'History',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(Icons.bar_chart),
+            label: 'Stats',
           ),
           const NavigationDestination(
             icon: Icon(Icons.settings_outlined),
