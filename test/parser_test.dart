@@ -177,6 +177,20 @@ void main() {
       expect(list[1].date, '2026-11-15');
     });
 
+    test('reads money in', () {
+      final list = AiParser.decode(
+        '[{"amount": 4500, "item": "gaji", "direction": "in", "category": "salary", "payment": "bank", "date": "2026-11-01"},'
+        '{"amount": 30, "item": "x", "direction": "in", "category": "food", "payment": null, "date": "2026-11-01"},'
+        '{"amount": 20, "item": "refund", "category": "refund", "payment": null, "date": "2026-11-01"}]',
+        now,
+      );
+      expect(list.map((e) => (e.direction, e.category)), [
+        (Direction.moneyIn, 'salary'),
+        (Direction.moneyIn, 'other_in'),
+        (Direction.moneyIn, 'refund'),
+      ]);
+    });
+
     test('reply without JSON fails clearly', () {
       expect(() => AiParser.decode('Sorry, no expenses here.', now), throwsA(isA<AiParseException>()));
     });
