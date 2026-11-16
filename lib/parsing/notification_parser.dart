@@ -5,12 +5,17 @@ import 'text_parser.dart';
 /// A raw notification as the Android capture service hands it over.
 class RawNotification {
   final String package;
+
+  /// Android's id for this notification. A re-post of the same alert keeps it;
+  /// a new payment gets a new one.
+  final String key;
   final String app;
   final String title;
   final String text;
   final int postedAt;
   const RawNotification({
     required this.package,
+    this.key = '',
     required this.app,
     required this.title,
     required this.text,
@@ -19,6 +24,7 @@ class RawNotification {
 
   factory RawNotification.fromJson(Map<String, dynamic> j) => RawNotification(
         package: j['package'] as String? ?? '',
+        key: j['key'] as String? ?? '',
         app: j['app'] as String? ?? '',
         title: j['title'] as String? ?? '',
         text: j['text'] as String? ?? '',

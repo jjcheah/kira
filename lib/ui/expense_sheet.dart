@@ -139,6 +139,8 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
             // Rebuilt when the direction flips, so the list and value always match.
             key: ValueKey(_direction),
             initialValue: _category,
+            // Expanded: long names like "Insurance / takaful" otherwise overflow on narrow phones.
+            isExpanded: true,
             decoration: const InputDecoration(labelText: 'Category'),
             items: [for (final c in categoriesFor(_direction)) DropdownMenuItem(value: c.key, child: Text(c.label))],
             onChanged: (v) => setState(() => _category = v ?? _category),
@@ -146,6 +148,7 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             initialValue: _payment,
+            isExpanded: true,
             decoration: InputDecoration(labelText: isIn ? 'Received in' : 'Paid with'),
             items: [for (final p in paymentMethods) DropdownMenuItem(value: p.key, child: Text(p.label))],
             onChanged: (v) => setState(() => _payment = v ?? _payment),

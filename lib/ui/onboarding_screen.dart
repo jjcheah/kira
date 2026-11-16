@@ -64,7 +64,7 @@ class OnboardingScreen extends StatelessWidget {
                     Row(children: [
                       Icon(Icons.lock_outline, size: 18, color: c.primary),
                       const SizedBox(width: 8),
-                      Text('How Kira uses notification access', style: t.titleSmall),
+                      Expanded(child: Text('How Kira uses notification access', style: t.titleSmall)),
                     ]),
                     const SizedBox(height: 8),
                     Text(
