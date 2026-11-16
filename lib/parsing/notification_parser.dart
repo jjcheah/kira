@@ -154,7 +154,10 @@ class NotificationParser {
     ).firstMatch(body);
     if (m == null) return null;
     var s = m[1]!;
-    s = s.split(RegExp(r'\s+(?:on|using|via|with|ref|from|dengan|pada|melalui|is|was|has)\b', caseSensitive: false)).first;
+    s = s.split(RegExp(
+      r'\s+(?:on|using|via|with|ref|from|dengan|pada|melalui|is|was|has|successfully|successful|berjaya|telah)\b',
+      caseSensitive: false,
+    )).first;
     s = s.replaceAll(_amountRe, '').trim();
     if (s.isEmpty || RegExp(r'^(your|you|akaun|account)\b', caseSensitive: false).hasMatch(s)) return null;
     return s.length > 40 ? s.substring(0, 40).trim() : s;

@@ -69,6 +69,18 @@ void main() {
       expect(r.date, '2026-11-15');
     });
 
+    test('status word after the merchant is not part of its name', () {
+      void expectMerchant(String text, String merchant) {
+        final r = reader.read(n('com.maybank2u.life', 'Payment', text));
+        expect(r.item, merchant, reason: text);
+      }
+
+      expectMerchant('You have paid RM12.50 to ZUS Coffee successfully.', 'ZUS Coffee');
+      expectMerchant('Payment of RM30.00 to Tealive successful', 'Tealive');
+      expectMerchant('Pembayaran RM 8.00 kepada Mydin berjaya.', 'Mydin');
+      expectMerchant('Pembayaran RM 8.00 kepada Mydin telah berjaya.', 'Mydin');
+    });
+
     test('bank card transaction', () {
       final r = reader.read(n('com.maybank2u.life', 'Card transaction',
           'Your debit card was charged MYR 89.00 at SHELL JLN TUN RAZAK on 15/11.'));
