@@ -128,9 +128,36 @@ void main() {
       expect(r.kind, NotificationKind.transfer);
     });
 
-    test('money received is ignored', () {
+    test('money received is read as money in', () {
       final r = reader.read(n('com.maybank2u.life', 'DuitNow', 'You have received RM100.00 from AHMAD.'));
-      expect(r.kind, NotificationKind.incoming);
+      expect((r.kind, r.direction, r.amount, r.item, r.category),
+          (NotificationKind.incoming, Direction.moneyIn, 100.0, 'AHMAD', 'from_others'));
+    });
+
+    test('salary and refunds get their own types', () {
+      expect(
+          reader
+              .read(n('com.maybank2u.life', 'DuitNow', 'You have received RM4,500.00 from ACME SDN BHD. Ref: GAJI NOV'))
+              .category,
+          'salary');
+      final refund = reader.read(n('com.shopee.my', 'Refund', 'Refund of RM25.00 from Shopee has been credited.'));
+      expect((refund.category, refund.item), ('refund', 'Shopee'));
+    });
+
+    test('money from your own account is a transfer, not income', () {
+      final r = reader.read(n('com.cimb.example', 'Transfer', 'RM500.00 transferred to you from your own account.'));
+      expect((r.kind, r.direction), (NotificationKind.transfer, Direction.moneyIn));
+    });
+
+    test('a cashback promotion is not money in', () {
+      final r = reader.read(n('com.shopee.my', 'Cashback deal', 'Claim your RM10 cashback now!'));
+      expect(r.kind, NotificationKind.notPayment);
+    });
+
+    test('a payment that mentions cashback is still spending', () {
+      final r = reader.read(n('my.com.tngdigital.ewallet', 'Payment successful',
+          'You have paid RM10.00 to Tealive. You earned RM0.10 cashback.'));
+      expect((r.kind, r.direction, r.amount, r.category), (NotificationKind.spending, Direction.moneyOut, 10.0, 'food'));
     });
 
     test('promotion is ignored', () {
@@ -151,11 +178,27 @@ void main() {
         amount: 12.5,
         postedAt: at,
         package: 'com.maybank2u.life',
-        recent: [(amount: 12.5, at: at - 3 * 60 * 1000, app: "Touch 'n Go")],
+        direction: Direction.moneyOut,
+        recent: [(amount: 12.5, at: at - 3 * 60 * 1000, app: "Touch 'n Go", direction: Direction.moneyOut)],
       );
       expect(flag, Flag.duplicate);
       expect(
-        assessDuplicate(amount: 12.5, postedAt: at, package: 'x', recent: [(amount: 12.5, at: at - 60 * 60 * 1000, app: null)]),
+        assessDuplicate(
+            amount: 12.5,
+            postedAt: at,
+            package: 'x',
+            direction: Direction.moneyOut,
+            recent: [(amount: 12.5, at: at - 60 * 60 * 1000, app: null, direction: Direction.moneyOut)]),
+        Flag.none,
+      );
+      // Paying RM50 and receiving RM50 a minute apart are two different records.
+      expect(
+        assessDuplicate(
+            amount: 50,
+            postedAt: at,
+            package: 'x',
+            direction: Direction.moneyIn,
+            recent: [(amount: 50, at: at - 60 * 1000, app: null, direction: Direction.moneyOut)]),
         Flag.none,
       );
     });

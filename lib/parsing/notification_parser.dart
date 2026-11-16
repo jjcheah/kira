@@ -38,6 +38,9 @@ class NotificationReading {
   final String category;
   final String payment;
   final String date;
+
+  /// Money in for incoming payments and transfers from your own account.
+  final Direction direction;
   const NotificationReading({
     required this.kind,
     this.amount,
@@ -45,6 +48,7 @@ class NotificationReading {
     this.category = 'other',
     this.payment = 'bank',
     this.date = '',
+    this.direction = Direction.moneyOut,
   });
 }
 
@@ -75,7 +79,7 @@ String appName(String package, String reported) {
 
 final _amountRe = RegExp(r'(?:RM|MYR)\s?([\d,]+(?:\.\d{1,2})?)', caseSensitive: false);
 
-/// Money coming in. These are not expenses.
+/// Money coming in. Recorded as money in, not spending.
 const _incoming = [
   'received', 'you have received', 'credited', 'refund', 'refunded', 'cashback',
   'cash back', 'terima', 'diterima', 'dikreditkan', 'sent you', 'transferred to you',
@@ -104,6 +108,9 @@ const _walletNames = [
 /// Marketing words; only skipped when no outgoing word is present.
 const _promo = ['promo', 'voucher', 'deal', 'discount', 'off ', '% off', 'win ', 'claim', 'jom'];
 
+/// Words that show money actually arrived, so the promotion check doesn't drop it.
+const _arrived = ['received', 'credited', 'refunded', 'diterima', 'dikreditkan', 'transferred to you', 'sent you'];
+
 bool _hasAny(String lower, List<String> words) => words.any(lower.contains);
 
 /// Reads Malaysian bank and e-wallet payment notifications.
@@ -122,7 +129,10 @@ class NotificationParser {
     }
 
     if (_hasAny(lower, _incoming) && !_hasAny(lower, ['paid', 'pembayaran', 'spent', 'debited'])) {
-      return const NotificationReading(kind: NotificationKind.incoming);
+      if (_hasAny(lower, _promo) && !_hasAny(lower, _arrived)) {
+        return const NotificationReading(kind: NotificationKind.notPayment);
+      }
+      return _incomingReading(n, body, lower, amount);
     }
     if (!_hasAny(lower, _outgoing)) return const NotificationReading(kind: NotificationKind.notPayment);
     if (_hasAny(lower, _promo) && !_hasAny(lower, ['paid', 'debited', 'pembayaran', 'successful', 'berjaya'])) {
@@ -135,7 +145,7 @@ class NotificationParser {
     final transfer = _hasAny(lower, _ownTransfer) || toWallet;
     final app = appName(n.package, n.app);
     final merchant = found ?? (transfer ? 'Top-up' : app);
-    final category = text.guessCategory('$merchant $body');
+    final category = text.guessCategory('$merchant $body', direction: Direction.moneyOut);
     return NotificationReading(
       kind: transfer ? NotificationKind.transfer : NotificationKind.spending,
       amount: amount,
@@ -146,12 +156,33 @@ class NotificationParser {
     );
   }
 
+  NotificationReading _incomingReading(RawNotification n, String body, String lower, double amount) {
+    final app = appName(n.package, n.app);
+    final sender = _sender(body);
+    // Moving money between your own accounts is not income.
+    final own = _hasAny(lower, ['own account', 'akaun sendiri']);
+    var category = text.guessCategory('${sender ?? ''} $body', direction: Direction.moneyIn);
+    if (category == otherFor(Direction.moneyIn)) category = 'from_others';
+    return NotificationReading(
+      kind: own ? NotificationKind.transfer : NotificationKind.incoming,
+      direction: Direction.moneyIn,
+      amount: amount,
+      item: capitalize(sender ?? app),
+      category: category,
+      payment: _payment(n.package, lower),
+      date: isoDay(DateTime.fromMillisecondsSinceEpoch(n.postedAt)),
+    );
+  }
+
   /// The merchant usually follows "to", "at" or "kepada".
-  static String? _merchant(String body) {
-    final m = RegExp(
-      r'\b(?:to|at|kepada|di|for|merchant:?)\s+([A-Za-z0-9&][^\n.,;!]{1,40})',
-      caseSensitive: false,
-    ).firstMatch(body);
+  static String? _merchant(String body) =>
+      _nameAfter(body, r'\b(?:to|at|kepada|di|for|merchant:?)\s+([A-Za-z0-9&][^\n.,;!]{1,40})');
+
+  /// Who sent the money usually follows "from" or "daripada".
+  static String? _sender(String body) => _nameAfter(body, r'\b(?:from|daripada)\s+([A-Za-z0-9&][^\n.,;!]{1,40})');
+
+  static String? _nameAfter(String body, String pattern) {
+    final m = RegExp(pattern, caseSensitive: false).firstMatch(body);
     if (m == null) return null;
     var s = m[1]!;
     s = s.split(RegExp(
@@ -182,11 +213,14 @@ Flag assessDuplicate({
   required double amount,
   required int postedAt,
   required String package,
-  required Iterable<({double amount, int at, String? app})> recent,
+  required Direction direction,
+  required Iterable<({double amount, int at, String? app, Direction direction})> recent,
   Duration window = const Duration(minutes: 15),
 }) {
   for (final r in recent) {
-    if ((r.amount - amount).abs() < 0.005 &&
+    // Paying RM50 and receiving RM50 are two different records.
+    if (r.direction == direction &&
+        (r.amount - amount).abs() < 0.005 &&
         (r.at - postedAt).abs() <= window.inMilliseconds) {
       return Flag.duplicate;
     }

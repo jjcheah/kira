@@ -286,10 +286,13 @@ class AppState extends ChangeNotifier {
                     amount: r.amount!,
                     postedAt: raw.postedAt,
                     package: raw.package,
+                    direction: Direction.moneyOut,
                     recent: [
                       for (final p in pending)
-                        if (p.amount != null) (amount: p.amount!, at: p.capturedAt, app: p.app),
-                      for (final e in expenses.take(50)) (amount: e.amount, at: e.createdAt, app: e.app),
+                        if (p.amount != null)
+                          (amount: p.amount!, at: p.capturedAt, app: p.app, direction: p.direction),
+                      for (final e in expenses.take(50))
+                        (amount: e.amount, at: e.createdAt, app: e.app, direction: e.direction),
                     ],
                   );
             final item = PendingItem(
