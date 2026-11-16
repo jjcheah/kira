@@ -37,6 +37,8 @@ class _QuickEntryBarState extends State<QuickEntryBar> {
   Future<void> _submit() async {
     final text = _ctl.text.trim();
     if (text.isEmpty) return;
+    // Close the keyboard so the new items in "To confirm" are visible.
+    _focus.unfocus();
     final s = AppScope.read(context);
     final started = _startedAt;
     _startedAt = null;
