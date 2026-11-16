@@ -47,6 +47,34 @@ void main() {
       const learned = TextParser(learned: {'grab': 'food'});
       expect(learned.parse('grab 18', now: now).category, 'food');
     });
+
+    test('money in', () {
+      void expectIn(String text, double amount, String item, String category, [String? payment]) {
+        final e = parser.parse(text, now: now);
+        expect((e.direction, e.amount, e.item, e.category, e.payment),
+            (Direction.moneyIn, amount, item, category, payment), reason: text);
+      }
+
+      expectIn('gaji 4500', 4500, 'Gaji', 'salary');
+      expectIn('bonus 1,500', 1500, 'Bonus', 'salary');
+      expectIn('freelance 800 duitnow', 800, 'Freelance', 'side', 'duitnow');
+      expectIn('shopee refund 20', 20, 'Shopee refund', 'refund');
+      expect(parser.parse('nasi lemak 5', now: now).direction, Direction.moneyOut);
+    });
+
+    test('new spending types', () {
+      expect(parser.parse('bagi mak 300', now: now).category, 'family');
+      expect(parser.parse('yuran sekolah 120', now: now).category, 'education');
+      expect(parser.parse('ptptn 200', now: now).category, 'education');
+      expect(parser.parse('takaful 150', now: now).category, 'insurance');
+      expect(parser.parse('tnb 85', now: now).category, 'bills');
+    });
+
+    test('a learned word from the other direction is ignored when the direction is fixed', () {
+      const p = TextParser(learned: {'grab': 'salary'});
+      expect(p.guessCategory('grab 18', direction: Direction.moneyOut), 'transport');
+      expect(p.parse('grab 18', now: now).category, 'salary');
+    });
   });
 
   // These notification texts are made up to resemble typical Malaysian bank

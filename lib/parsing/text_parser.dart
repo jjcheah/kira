@@ -8,12 +8,16 @@ class ParsedEntry {
   final String category;
   final String? payment;
   final String date;
+
+  /// Money in or out; follows from the type that was guessed.
+  final Direction direction;
   const ParsedEntry({
     required this.amount,
     required this.item,
     required this.category,
     required this.payment,
     required this.date,
+    this.direction = Direction.moneyOut,
   });
 }
 
@@ -52,8 +56,8 @@ const Map<String, List<String>> categoryKeywords = {
   'bills': [
     'tnb', 'elektrik', 'letrik', 'electric', 'unifi', 'time fibre', 'maxis', 'celcom',
     'digi', 'umobile', 'u mobile', 'astro', 'bil', 'bill', 'bills', 'rent', 'sewa',
-    'indah water', 'air selangor', 'syabas', 'insurance', 'insurans', 'takaful',
-    'ptptn', 'loan', 'pinjaman', 'prepaid', 'internet', 'wifi', 'jompay',
+    'indah water', 'air selangor', 'syabas', 'loan', 'pinjaman', 'prepaid', 'internet',
+    'wifi', 'jompay',
   ],
   'fun': [
     'netflix', 'spotify', 'youtube premium', 'disney', 'gsc', 'tgv', 'mbo', 'wayang',
@@ -65,6 +69,28 @@ const Map<String, List<String>> categoryKeywords = {
     'guardian', 'watsons', 'caring', 'dental', 'gigi', 'hospital', 'vitamin',
     'panadol', 'checkup',
   ],
+  'family': [
+    'mak', 'ayah', 'abah', 'ibu', 'parents', 'family', 'keluarga', 'duit raya', 'angpau',
+    'ang pau', 'nafkah', 'anak',
+  ],
+  'education': [
+    'yuran', 'tuition', 'tuisyen', 'sekolah', 'school', 'ptptn', 'kursus', 'course',
+    'university', 'universiti', 'tadika', 'kindergarten', 'exam', 'peperiksaan',
+  ],
+  'insurance': [
+    'insurance', 'insurans', 'takaful', 'prudential', 'great eastern', 'etiqa', 'aia',
+    'allianz', 'zurich', 'hong leong assurance',
+  ],
+};
+
+/// Money-in words. Any of these makes a typed entry money in.
+const Map<String, List<String>> incomeKeywords = {
+  'salary': ['gaji', 'salary', 'bonus', 'elaun', 'allowance', 'payroll'],
+  'side': [
+    'freelance', 'side', 'side income', 'sampingan', 'upah', 'komisen', 'commission',
+    'part time', 'part-time', 'jual', 'sold',
+  ],
+  'refund': ['refund', 'cashback', 'cash back', 'rebate', 'pulangan'],
 };
 
 /// Payment words a person might type or say.
@@ -99,6 +125,11 @@ final List<(String, String)> _categoryPairs = [
     for (final kw in e.value) (kw, e.key),
 ];
 
+final List<(String, String)> _incomePairs = [
+  for (final e in incomeKeywords.entries)
+    for (final kw in e.value) (kw, e.key),
+];
+
 /// Reads quick-entry text like "nasi lemak 5" or "semalam petrol 50 kad"
 /// without any network call.
 class TextParser {
@@ -116,11 +147,19 @@ class TextParser {
     return best;
   }
 
-  String guessCategory(String text) {
+  /// Guesses the type. With no [direction], a money-in word wins over any
+  /// spending word ("shopee refund" is a refund). With a [direction], only that
+  /// direction's types are considered.
+  String guessCategory(String text, {Direction? direction}) {
     final lower = text.toLowerCase();
     for (final w in lower.split(RegExp(r"[^a-z0-9&'-]+"))) {
       final hit = learned[w];
-      if (hit != null) return hit;
+      if (hit != null && (direction == null || directionOfCategory(hit) == direction)) return hit;
+    }
+    if (direction != Direction.moneyOut) {
+      final income = _longest(lower, _incomePairs)?.$2;
+      if (income != null) return income;
+      if (direction == Direction.moneyIn) return otherFor(Direction.moneyIn);
     }
     return _longest(lower, _categoryPairs)?.$2 ?? 'other';
   }
@@ -197,6 +236,7 @@ class TextParser {
       category: category,
       payment: payment,
       date: daysAgoIso(days, now),
+      direction: directionOfCategory(category),
     );
   }
 
