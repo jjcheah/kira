@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <!-- Kira icon on the 108x108 adaptive-icon canvas: In, Out and Left bars.
+       Launchers show the middle 72x72; android/app/src/main/res/drawable/ic_launcher_foreground.xml matches this. -->
+  <rect width="108" height="108" fill="#0D7A62"/>
+  <g transform="translate(54 54) scale(0.8) translate(-54 -54)">
+    <rect x="29" y="32" width="14" height="46" rx="7" fill="#8EF0B8"/>
+    <rect x="47" y="46" width="14" height="32" rx="7" fill="#FFFFFF"/>
+    <rect x="65" y="64" width="14" height="14" rx="7" fill="#F4C447"/>
+  </g>
+</svg>
