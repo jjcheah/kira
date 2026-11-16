@@ -55,6 +55,14 @@ void main() {
     p.switchDirection(Direction.moneyIn, 'from_others');
     expect(p.category, 'from_others');
     p.switchDirection(Direction.moneyOut, 'salary');
+    expect((p.direction, p.category), (Direction.moneyOut, 'food'));
+  });
+
+  test('switching out and back in returns to the type Kira first suggested', () {
+    final p = pending('from_others');
+    p.switchDirection(Direction.moneyOut, 'other');
     expect((p.direction, p.category), (Direction.moneyOut, 'other'));
+    p.switchDirection(Direction.moneyIn, 'other_in');
+    expect((p.direction, p.category), (Direction.moneyIn, 'from_others'));
   });
 }

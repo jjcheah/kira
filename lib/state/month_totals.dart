@@ -25,6 +25,9 @@ class MonthTotals {
   bool get isEmpty => inCount == 0 && outCount == 0;
 }
 
+/// What is left, written like the Out line when negative: "− RM 100.00".
+String leftText(double left) => left <= -0.005 ? '− ${money(-left)}' : money(left.abs() < 0.005 ? 0 : left);
+
 MonthTotals monthTotals(Iterable<Expense> list) {
   var moneyIn = 0.0, moneyOut = 0.0;
   var inCount = 0, outCount = 0;
@@ -52,9 +55,9 @@ MonthTotals monthTotals(Iterable<Expense> list) {
   );
 }
 
-/// "Spent RM 210.00 less than October", or null when the month before has no records.
+/// "Spent RM 210.00 less than October", or null when the month before has no spending.
 String? spendingComparison(MonthTotals now, MonthTotals previous, String prevName) {
-  if (previous.isEmpty) return null;
+  if (previous.outCount == 0) return null;
   final d = now.moneyOut - previous.moneyOut;
   if (d.abs() < 0.005) return 'Spent the same as $prevName';
   return 'Spent ${money(d.abs())} ${d < 0 ? 'less' : 'more'} than $prevName';

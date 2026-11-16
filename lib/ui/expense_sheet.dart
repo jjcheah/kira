@@ -47,13 +47,18 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
     super.dispose();
   }
 
-  /// Flips In/Out; the type becomes the guess for the new direction, or its Other.
+  /// Flips In/Out; the type becomes the saved one if it fits, else the guess, else Other.
   void _setDirection(Direction d) {
     if (d == _direction) return;
+    final saved = widget.existing?.category;
     final guess = AppScope.read(context).parser.guessCategory(_item.text, direction: d);
     setState(() {
       _direction = d;
-      _category = directionOfCategory(guess) == d ? guess : otherFor(d);
+      _category = saved != null && directionOfCategory(saved) == d
+          ? saved
+          : directionOfCategory(guess) == d
+              ? guess
+              : otherFor(d);
     });
   }
 

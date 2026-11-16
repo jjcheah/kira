@@ -119,7 +119,10 @@ const _notMoney = ['voucher', 'baucar', 'points', 'mata ganjaran'];
 const _promo = ['promo', 'voucher', 'deal', 'discount', 'off ', '% off', 'win ', 'claim', 'jom'];
 
 /// Words that show money actually arrived, so the promotion check doesn't drop it.
-const _arrived = ['received', 'credited', 'refunded', 'diterima', 'dikreditkan', 'transferred to you', 'sent you'];
+const _arrived = [
+  'received', 'credited', 'refunded', 'diterima', 'dikreditkan', 'transferred to you', 'sent you',
+  'added to your', 'ke akaun anda',
+];
 
 bool _hasAny(String lower, List<String> words) => words.any(lower.contains);
 

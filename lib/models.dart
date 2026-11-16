@@ -231,12 +231,15 @@ class PendingItem {
   });
 
   /// Flips between money in and out, keeping the type valid for the new direction:
-  /// [guessedCategory] if it belongs there, otherwise that direction's Other.
+  /// Kira's first suggestion if it belongs there, then [guessedCategory], otherwise that direction's Other.
   void switchDirection(Direction d, String guessedCategory) {
     direction = d;
-    category = directionOfCategory(guessedCategory) == d && categoryOf(guessedCategory).key == guessedCategory
-        ? guessedCategory
-        : otherFor(d);
+    bool fits(String k) => directionOfCategory(k) == d && categoryOf(k).key == k;
+    category = fits(suggested)
+        ? suggested
+        : fits(guessedCategory)
+            ? guessedCategory
+            : otherFor(d);
   }
 
   Map<String, Object?> toJson() => {

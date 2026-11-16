@@ -87,7 +87,7 @@ const Map<String, List<String>> categoryKeywords = {
 const Map<String, List<String>> incomeKeywords = {
   'salary': ['gaji', 'salary', 'bonus', 'elaun', 'allowance', 'payroll'],
   'side': [
-    'freelance', 'side', 'side income', 'sampingan', 'upah', 'komisen', 'commission',
+    'freelance', 'side income', 'sampingan', 'upah', 'komisen', 'commission',
     'part time', 'part-time', 'jual', 'sold',
   ],
   'refund': ['refund', 'cashback', 'cash back', 'rebate', 'pulangan'],
@@ -124,6 +124,8 @@ final List<(String, String)> _categoryPairs = [
   for (final e in categoryKeywords.entries)
     for (final kw in e.value) (kw, e.key),
 ];
+
+final List<(String, String)> _familyPairs = [for (final kw in categoryKeywords['family']!) (kw, 'family')];
 
 final List<(String, String)> _incomePairs = [
   for (final e in incomeKeywords.entries)
@@ -222,7 +224,10 @@ class TextParser {
       rest = rest.replaceFirstMapped(_wordRe(pay.$1), (m) => m[1] ?? '');
     }
     // Income words decide in or out; learned words only pick the type within that.
-    final direction = _longest(segment.toLowerCase(), _incomePairs) != null ? Direction.moneyIn : Direction.moneyOut;
+    // A family word wins: "allowance anak 50" is money given, not earned.
+    final lower = segment.toLowerCase();
+    final earned = _longest(lower, _incomePairs) != null && _longest(lower, _familyPairs) == null;
+    final direction = earned ? Direction.moneyIn : Direction.moneyOut;
     final category = guessCategory(segment, direction: direction);
     for (final f in _filler) {
       rest = rest.replaceAllMapped(

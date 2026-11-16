@@ -11,7 +11,7 @@ void main() {
           date: '2026-11-01', createdAt: 1, direction: Direction.moneyIn),
     ]);
     final lines = csv.split('\n');
-    expect(lines[0], 'Date,Type,Item,Category,Paid with,Amount (RM),Source,App');
+    expect(lines[0], 'Date,Type,Item,Category,Paid with / received in,Amount (RM),Source,App');
     expect(lines[1], startsWith('2026-11-01,In,'));
     expect(lines[1], contains('"Salary"'));
     expect(lines[1], contains(',4500.00,'));

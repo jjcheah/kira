@@ -62,7 +62,7 @@ class MonthSummary extends StatelessWidget {
               line('In', '+ ${money(totals.moneyIn)}', color: moneyInColor),
               line('Out', '− ${money(totals.moneyOut)}'),
               const Divider(height: 12),
-              line('Left', money(totals.left), color: totals.left < 0 ? c.error : null, bold: true),
+              line('Left', leftText(totals.left), color: totals.left < 0 ? c.error : null, bold: true),
               const SizedBox(height: 6),
               Text(
                 '${totals.outCount} expense${totals.outCount == 1 ? '' : 's'} · ${totals.inCount} money in'

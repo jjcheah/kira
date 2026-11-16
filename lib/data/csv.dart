@@ -5,7 +5,7 @@ String expensesCsv(List<Expense> list) {
   final sorted = list.toList()..sort((a, b) => a.date.compareTo(b.date));
   String q(String s) => '"${s.replaceAll('"', '""')}"';
   return [
-    'Date,Type,Item,Category,Paid with,Amount (RM),Source,App',
+    'Date,Type,Item,Category,Paid with / received in,Amount (RM),Source,App',
     for (final e in sorted)
       [
         e.date,

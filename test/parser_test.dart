@@ -62,6 +62,19 @@ void main() {
       expect(parser.parse('nasi lemak 5', now: now).direction, Direction.moneyOut);
     });
 
+    test('words that can also mean spending', () {
+      void expectTyped(String text, Direction direction, String category) {
+        final e = parser.parse(text, now: now);
+        expect((e.direction, e.category), (direction, category), reason: text);
+      }
+
+      expectTyped('side mirror 80', Direction.moneyOut, 'other');
+      expectTyped('allowance anak 50', Direction.moneyOut, 'family');
+      expectTyped('elaun mak 200', Direction.moneyOut, 'family');
+      expectTyped('side income 300', Direction.moneyIn, 'side');
+      expectTyped('elaun 300', Direction.moneyIn, 'salary');
+    });
+
     test('new spending types', () {
       expect(parser.parse('bagi mak 300', now: now).category, 'family');
       expect(parser.parse('yuran sekolah 120', now: now).category, 'education');
@@ -197,6 +210,18 @@ void main() {
       expect((ref.kind, ref.amount, ref.item), (NotificationKind.incoming, 50.0, 'AHMAD'));
       final payment = reader.read(n('com.maybank2u.life', 'DuitNow', 'You have received a payment of RM50.00 from AHMAD.'));
       expect((payment.kind, payment.item), (NotificationKind.incoming, 'AHMAD'));
+    });
+
+    test('real refunds and cashback are kept even when they sound like ads', () {
+      void expectRead(String text, NotificationKind kind, [String? category]) {
+        final r = reader.read(n('com.shopee.my', 'Shopee', text));
+        expect(r.kind, kind, reason: text);
+        if (category != null) expect(r.category, category, reason: text);
+      }
+
+      expectRead('Refund RM25.00 ke akaun anda. Jom shopping!', NotificationKind.incoming, 'refund');
+      expectRead('Cashback of RM2.00 has been added to your wallet. Grab more deals!', NotificationKind.incoming, 'refund');
+      expectRead('Get RM5 refund on your next order! Promo ends soon.', NotificationKind.notPayment);
     });
 
     test('promotion is ignored', () {

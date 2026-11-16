@@ -33,7 +33,7 @@ class SettingsScreen extends StatelessWidget {
             ),
             title: Text(s.captureEnabled ? 'On' : 'Off'),
             subtitle: Text(s.captureEnabled
-                ? 'Kira reads payment notifications that mention an amount in RM.'
+                ? 'Kira reads payment and money-received notifications that mention an amount in RM.'
                 : 'Allow notification access so payments record themselves.'),
             trailing: TextButton(
               onPressed: s.capture.openSettings,
