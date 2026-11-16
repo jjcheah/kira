@@ -28,7 +28,7 @@ class AiParser {
 You read quick expense notes typed or spoken by a person in Malaysia. Notes may mix English and Malay and use local names (mamak, tapau, TNG, Grab, Shopee, 99 Speedmart). Currency is Malaysian ringgit (RM).
 Today is ${isoDay(now)}.
 Turn the note into a JSON array with one object per expense:
-{"amount": number in RM or null if not stated, "item": short name of 1-4 words in the note's language, "category": one of ${jsonEncode(categories.map((c) => c.key).toList())}, "payment": one of ${jsonEncode(paymentMethods.map((p) => p.key).toList())} or null if not stated, "date": "YYYY-MM-DD"}
+{"amount": number in RM or null if not stated, "item": short name of 1-4 words in the note's language, "category": one of ${jsonEncode(spendingCategories.map((c) => c.key).toList())}, "payment": one of ${jsonEncode(paymentMethods.map((p) => p.key).toList())} or null if not stated, "date": "YYYY-MM-DD"}
 "semalam" means yesterday, "kelmarin" means 2 days ago. "Grab" alone is a ride (transport); GrabFood is food.
 Reply with only the JSON array, no other text.
 
@@ -100,7 +100,7 @@ Note: """$note"""''';
     }
     final isoRe = RegExp(r'^\d{4}-\d{2}-\d{2}$');
     return list.whereType<Map<String, dynamic>>().take(12).map((o) {
-      final cat = categories.any((c) => c.key == o['category']) ? o['category'] as String : 'other';
+      final cat = spendingCategories.any((c) => c.key == o['category']) ? o['category'] as String : 'other';
       final pay = paymentMethods.any((p) => p.key == o['payment']) ? o['payment'] as String : null;
       final amt = o['amount'] is num && (o['amount'] as num) > 0
           ? ((o['amount'] as num) * 100).round() / 100

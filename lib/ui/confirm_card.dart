@@ -163,7 +163,7 @@ class _ConfirmCardState extends State<ConfirmCard> {
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Category'),
                   items: [
-                    for (final cat in categories)
+                    for (final cat in spendingCategories)
                       DropdownMenuItem(value: cat.key, child: Text(cat.label, overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: (v) {

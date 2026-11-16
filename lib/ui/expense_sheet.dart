@@ -104,7 +104,7 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
           DropdownButtonFormField<String>(
             initialValue: _category,
             decoration: const InputDecoration(labelText: 'Category'),
-            items: [for (final c in categories) DropdownMenuItem(value: c.key, child: Text(c.label))],
+            items: [for (final c in spendingCategories) DropdownMenuItem(value: c.key, child: Text(c.label))],
             onChanged: (v) => setState(() => _category = v ?? _category),
           ),
           const SizedBox(height: 12),

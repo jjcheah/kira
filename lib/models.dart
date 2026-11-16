@@ -1,6 +1,20 @@
 import 'package:flutter/material.dart';
 
-/// Spending categories. `key` is what gets stored in the database.
+/// Whether money went out (spending) or came in (salary, refunds...).
+enum Direction {
+  moneyIn,
+  moneyOut;
+
+  /// What gets stored in the database and JSON.
+  String get key => this == moneyIn ? 'in' : 'out';
+}
+
+Direction directionFromKey(String? key) => key == 'in' ? Direction.moneyIn : Direction.moneyOut;
+
+/// Colour for money coming in.
+const Color moneyInColor = Color(0xFF1E8E4E);
+
+/// A type of record. `key` is what gets stored in the database and must not change.
 class Category {
   final String key;
   final String label;
@@ -9,7 +23,8 @@ class Category {
   const Category(this.key, this.label, this.icon, this.color);
 }
 
-const categories = <Category>[
+/// Spending types. Other stays last.
+const spendingCategories = <Category>[
   Category('food', 'Food & drinks', Icons.restaurant, Color(0xFFD9822B)),
   Category('transport', 'Transport', Icons.directions_car, Color(0xFF2F6FCF)),
   Category('groceries', 'Groceries', Icons.shopping_basket, Color(0xFF3E9A4B)),
@@ -17,11 +32,32 @@ const categories = <Category>[
   Category('bills', 'Bills', Icons.receipt_long, Color(0xFF7A5BC7)),
   Category('fun', 'Fun & leisure', Icons.celebration, Color(0xFFD2475A)),
   Category('health', 'Health', Icons.local_hospital, Color(0xFF1F9AA6)),
+  Category('family', 'Family', Icons.family_restroom, Color(0xFFC0675A)),
+  Category('education', 'Education', Icons.school, Color(0xFF4A6FA5)),
+  Category('insurance', 'Insurance / takaful', Icons.health_and_safety, Color(0xFF6B7F3A)),
   Category('other', 'Other', Icons.more_horiz, Color(0xFF8A948F)),
 ];
 
+/// Money-in types. Other stays last.
+const incomeCategories = <Category>[
+  Category('salary', 'Salary', Icons.work, Color(0xFF1E8E4E)),
+  Category('side', 'Side income', Icons.storefront, Color(0xFF0F7C8C)),
+  Category('refund', 'Refund / cashback', Icons.undo, Color(0xFF8C7A0F)),
+  Category('from_others', 'From others', Icons.people, Color(0xFF5E6AD2)),
+  Category('other_in', 'Other', Icons.more_horiz, Color(0xFF7D8F86)),
+];
+
+List<Category> categoriesFor(Direction d) => d == Direction.moneyIn ? incomeCategories : spendingCategories;
+
+Direction directionOfCategory(String key) =>
+    incomeCategories.any((c) => c.key == key) ? Direction.moneyIn : Direction.moneyOut;
+
+/// The catch-all type for a direction.
+String otherFor(Direction d) => d == Direction.moneyIn ? 'other_in' : 'other';
+
 Category categoryOf(String key) =>
-    categories.firstWhere((c) => c.key == key, orElse: () => categories.last);
+    spendingCategories.firstWhere((c) => c.key == key,
+        orElse: () => incomeCategories.firstWhere((c) => c.key == key, orElse: () => spendingCategories.last));
 
 /// How an expense was paid.
 class PaymentMethod {
@@ -84,6 +120,9 @@ class Expense {
   /// App that sent the payment notification, if captured automatically.
   final String? app;
 
+  /// Money out (spending) or money in.
+  final Direction direction;
+
   const Expense({
     required this.id,
     required this.amount,
@@ -95,6 +134,7 @@ class Expense {
     this.secs,
     this.source = Source.quick,
     this.app,
+    this.direction = Direction.moneyOut,
   });
 
   Map<String, Object?> toRow() => {
@@ -108,6 +148,7 @@ class Expense {
         'secs': secs,
         'source': source.name,
         'app': app,
+        'direction': direction.key,
       };
 
   factory Expense.fromRow(Map<String, Object?> r) => Expense(
@@ -121,6 +162,7 @@ class Expense {
         secs: (r['secs'] as num?)?.toDouble(),
         source: sourceFromName(r['source'] as String?),
         app: r['app'] as String?,
+        direction: directionFromKey(r['direction'] as String?),
       );
 
   Expense copyWith({
@@ -129,6 +171,7 @@ class Expense {
     String? category,
     String? payment,
     String? date,
+    Direction? direction,
   }) =>
       Expense(
         id: id,
@@ -141,6 +184,7 @@ class Expense {
         secs: secs,
         source: source,
         app: app,
+        direction: direction ?? this.direction,
       );
 }
 
@@ -166,6 +210,9 @@ class PendingItem {
   final String? raw;
   final int capturedAt;
 
+  /// Money out (spending) or money in.
+  Direction direction;
+
   PendingItem({
     required this.id,
     required this.amount,
@@ -180,7 +227,17 @@ class PendingItem {
     this.app,
     this.raw,
     required this.capturedAt,
+    this.direction = Direction.moneyOut,
   });
+
+  /// Flips between money in and out, keeping the type valid for the new direction:
+  /// [guessedCategory] if it belongs there, otherwise that direction's Other.
+  void switchDirection(Direction d, String guessedCategory) {
+    direction = d;
+    category = directionOfCategory(guessedCategory) == d && categoryOf(guessedCategory).key == guessedCategory
+        ? guessedCategory
+        : otherFor(d);
+  }
 
   Map<String, Object?> toJson() => {
         'id': id,
@@ -196,6 +253,7 @@ class PendingItem {
         'app': app,
         'raw': raw,
         'capturedAt': capturedAt,
+        'direction': direction.key,
       };
 
   factory PendingItem.fromJson(Map<String, dynamic> j) => PendingItem(
@@ -212,6 +270,7 @@ class PendingItem {
         app: j['app'] as String?,
         raw: j['raw'] as String?,
         capturedAt: j['capturedAt'] as int,
+        direction: directionFromKey(j['direction'] as String?),
       );
 }
 
