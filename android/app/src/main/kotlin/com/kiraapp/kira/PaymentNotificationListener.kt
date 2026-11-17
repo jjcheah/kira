@@ -17,7 +17,9 @@ import org.json.JSONObject
 /**
  * Receives every notification posted on the phone once the person grants
  * "Notification access". Keeps only those that mention an amount in RM/MYR
- * and queues them for the Flutter side to read. Nothing leaves the phone.
+ * and queues them for the Flutter side to read. From apps in [NOTE_APPS] it also
+ * remembers recent notes with no amount, which say what a payment was for.
+ * Nothing leaves the phone.
  */
 class PaymentNotificationListener : NotificationListenerService() {
 
@@ -52,7 +54,12 @@ class PaymentNotificationListener : NotificationListenerService() {
             ?.joinToString("\n") { it.toString() }
             .orEmpty()
         val body = listOf(big.ifBlank { text }, lines).filter { it.isNotBlank() }.joinToString("\n")
-        if (!AMOUNT.containsMatchIn("$title\n$body")) return
+        val channel = if (Build.VERSION.SDK_INT >= 26) n.channelId.orEmpty() else ""
+        val notes = sbn.packageName in NOTE_APPS
+        if (!AMOUNT.containsMatchIn("$title\n$body")) {
+            if (notes) EarlierNotes.add(this, sbn.packageName, sbn.key, title, body, channel, sbn.postTime)
+            return
+        }
 
         val item = JSONObject()
             .put("package", sbn.packageName)
@@ -62,6 +69,7 @@ class PaymentNotificationListener : NotificationListenerService() {
             .put("title", title)
             .put("text", body)
             .put("postedAt", sbn.postTime)
+        if (notes) item.put("earlier", EarlierNotes.recent(this, sbn.packageName, sbn.postTime))
         CaptureStore.add(this, item)
         CaptureBridge.notifyCaptured()
     }
@@ -87,6 +95,9 @@ class PaymentNotificationListener : NotificationListenerService() {
     companion object {
         // Some apps put a non-breaking space between RM and the amount.
         private val AMOUNT = Regex("(RM|MYR)[\\s\\u00A0]?\\d", RegexOption.IGNORE_CASE)
+
+        /** Apps whose payment wording is the same for different things (a GrabFood meal, a Grab ride). */
+        val NOTE_APPS = setOf("com.grabtaxi.passenger")
 
         /**
          * True while Android is running this listener. It lives in the app's own
@@ -122,6 +133,51 @@ class PaymentNotificationListener : NotificationListenerService() {
 }
 
 /** A small queue in SharedPreferences, so captures survive until the app opens. */
+/**
+ * The last few notes with no amount from each app in NOTE_APPS, such as "Your food is
+ * on the way". A note updated in place (same key) replaces its older version.
+ */
+object EarlierNotes {
+    private const val PREFS = "kira_notes"
+    private const val KEEP = 10
+    private const val MAX_AGE_MS = 3 * 60 * 60 * 1000L
+
+    @Synchronized
+    fun add(context: Context, pkg: String, key: String, title: String, text: String, channel: String, at: Long) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val kept = read(prefs.getString(pkg, "[]"))
+            .filter { it.optString("key") != key && at - it.optLong("postedAt") <= MAX_AGE_MS }
+            .toMutableList()
+        kept.add(
+            JSONObject()
+                .put("key", key)
+                .put("title", title.take(200))
+                .put("text", text.take(300))
+                .put("channel", channel)
+                .put("postedAt", at)
+        )
+        val out = JSONArray()
+        kept.takeLast(KEEP).forEach { out.put(it) }
+        prefs.edit().putString(pkg, out.toString()).apply()
+    }
+
+    /** Notes from the 3 hours before [at], oldest first. */
+    @Synchronized
+    fun recent(context: Context, pkg: String, at: Long): JSONArray {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val out = JSONArray()
+        read(prefs.getString(pkg, "[]")).filter { at - it.optLong("postedAt") <= MAX_AGE_MS }.forEach { out.put(it) }
+        return out
+    }
+
+    private fun read(s: String?): List<JSONObject> = try {
+        val arr = JSONArray(s ?: "[]")
+        (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.sortedBy { it.optLong("postedAt") }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
 object CaptureStore {
     private const val PREFS = "kira_capture"
     private const val KEY = "queue"
