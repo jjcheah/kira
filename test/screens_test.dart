@@ -376,6 +376,40 @@ void main() {
     expect(find.text('Food & drinks'), findsNothing);
   });
 
+  testWidgets('stats: this month is forecast once there are two weeks of records', (tester) async {
+    final s = await start(tester);
+    final now = DateTime.now();
+    final lastMonth = monthKey(DateTime(now.year, now.month - 1));
+    final lastDay = DateTime(now.year, now.month + 1, 0).day;
+    await tester.runAsync(() async {
+      await s.restoreExpense(Expense(
+          id: newId(), amount: 200, item: 'lunch', category: 'food', payment: 'cash', date: '$lastMonth-10', createdAt: 1));
+      await s.restoreExpense(Expense(
+          id: newId(), amount: 12.50, item: 'teh', category: 'food', payment: 'cash', date: today, createdAt: 2));
+    });
+    await tester.tap(find.text('Stats'));
+    await tester.pumpAndSettle();
+    final likely = tester.widget<Text>(find.byKey(const ValueKey('stats-likely'))).data!;
+    expect(likely, startsWith('Likely about RM '));
+    expect(likely, endsWith('by the ${ordinalDay(lastDay)}'));
+    expect(find.textContaining(RegExp(r'^Likely about RM .* by the ')), findsNWidgets(2), reason: 'the total and Food & drinks');
+    final semantics = tester.ensureSemantics();
+    expect(tester.getSemantics(find.byKey(ValueKey('stats-month-${monthKey(now)}'))).label, contains('likely about RM '));
+    semantics.dispose();
+  });
+
+  testWidgets('stats: still learning shows a note and no forecast', (tester) async {
+    final s = await start(tester);
+    await tester.runAsync(() => s.restoreExpense(Expense(
+        id: newId(), amount: 12.50, item: 'teh', category: 'food', payment: 'cash', date: today, createdAt: 1)));
+    await tester.tap(find.text('Stats'));
+    await tester.pumpAndSettle();
+    final from = DateFormat('d MMM').format(DateTime.now().add(const Duration(days: 14)));
+    expect(find.text('Kira is still learning your spending. A forecast appears from $from.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('stats-learning')), findsOneWidget);
+    expect(find.byKey(const ValueKey('stats-likely')), findsNothing);
+  });
+
   testWidgets('stats: a year of months scrolls sideways and fits with large text', (tester) async {
     final s = await start(tester);
     tester.view.physicalSize = const Size(1080, 2400); // 360 dp wide

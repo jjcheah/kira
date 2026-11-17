@@ -64,9 +64,21 @@ SpendingStats spendingStats(List<Expense> all, String currentMonth, {int months 
 
 /// The note under a type in the chosen month, and whether it is more than usual (shown in cili).
 ///
-/// A month in progress is not compared with whole months (it would always look lower): it shows
-/// the usual amount, until the type has already gone over it.
-({String text, bool more})? typeNote(double amount, double? typeAverage, {required bool current}) {
+/// A month in progress is not compared with whole months (it would always look lower). With a
+/// forecast ([likely] by day [lastDay]) it says what the type is likely to reach; without one it
+/// shows the usual amount. Either way, a type already over its usual amount says so.
+({String text, bool more})? typeNote(double amount, double? typeAverage,
+    {required bool current, double? likely, int? lastDay}) {
+  if (current && likely != null && lastDay != null) {
+    final usual = typeAverage ?? 0;
+    if (usual >= 0.005 && amount - usual > 0.005) {
+      return (text: 'Already ${money(amount - usual)} over a usual month', more: true);
+    }
+    return (
+      text: 'Likely about ${aboutMoney(likely)} by the ${ordinalDay(lastDay)}',
+      more: usual > 0.005 && likely > usual + 0.005,
+    );
+  }
   if (typeAverage == null) return null;
   final d = amount - typeAverage;
   if (current) {

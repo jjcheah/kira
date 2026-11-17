@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models.dart';
+import '../state/forecast.dart';
 import '../state/spending_stats.dart';
 import '../util.dart';
 import 'app_scope.dart';
@@ -25,6 +26,8 @@ class _StatsScreenState extends State<StatsScreen> {
     final k = KiraColors.of(context);
     final current = monthKey(DateTime.now());
     final stats = spendingStats(s.expenses, current, months: _months);
+    final f = forecast(s.expenses, DateTime.now());
+    final ahead = f.learning ? null : f;
     final selected = stats.months.contains(_selected) ? _selected! : current;
 
     if (stats.months.isEmpty) {
@@ -86,6 +89,8 @@ class _StatsScreenState extends State<StatsScreen> {
                     stats: stats,
                     current: current,
                     selected: selected,
+                    likely: ahead?.expectedOut,
+                    lastDay: f.lastDay,
                     onPick: (m) => setState(() => _selected = m),
                   ),
                 ],
@@ -113,6 +118,19 @@ class _StatsScreenState extends State<StatsScreen> {
                       alignment: Alignment.centerLeft,
                       child: Text(money(month.moneyOut), style: amountStyle(36, color: k.ink)),
                     ),
+                    if (isCurrent && ahead != null)
+                      Text(
+                        'Likely about ${aboutMoney(ahead.expectedOut)} by the ${ordinalDay(ahead.lastDay)}',
+                        key: const ValueKey('stats-likely'),
+                        style: TextStyle(fontSize: 13, color: k.muted),
+                      ),
+                    if (isCurrent && f.learning && f.learningUntil != null)
+                      Text(
+                        'Kira is still learning your spending. A forecast appears from '
+                        '${DateFormat('d MMM').format(parseIso(f.learningUntil!))}.',
+                        key: const ValueKey('stats-learning'),
+                        style: TextStyle(fontSize: 13, color: k.muted),
+                      ),
                     const SizedBox(height: 14),
                     if (month.outByType.isEmpty)
                       Text('Nothing spent this month.', style: TextStyle(fontSize: 15, color: k.muted)),
@@ -124,6 +142,8 @@ class _StatsScreenState extends State<StatsScreen> {
                         usual: stats.average == null ? null : stats.typeAverage[r.key] ?? 0,
                         scale: scale,
                         current: isCurrent,
+                        likely: isCurrent ? ahead?.likelyFor(r.key) : null,
+                        lastDay: f.lastDay,
                       ),
                   ],
                 ),
@@ -142,8 +162,19 @@ class _MonthBars extends StatelessWidget {
   final SpendingStats stats;
   final String current;
   final String selected;
+
+  /// Spending this month is likely to reach (no forecast: null), by day [lastDay].
+  final double? likely;
+  final int lastDay;
   final ValueChanged<String> onPick;
-  const _MonthBars({required this.stats, required this.current, required this.selected, required this.onPick});
+  const _MonthBars({
+    required this.stats,
+    required this.current,
+    required this.selected,
+    required this.likely,
+    required this.lastDay,
+    required this.onPick,
+  });
 
   static const _height = 140.0;
 
@@ -151,7 +182,7 @@ class _MonthBars extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = KiraColors.of(context);
     final primary = Theme.of(context).colorScheme.primary;
-    final top = stats.byMonth.values.map((m) => m.moneyOut).fold<double>(0, (a, b) => a > b ? a : b);
+    final top = [...stats.byMonth.values.map((m) => m.moneyOut), likely ?? 0].fold<double>(0, (a, b) => a > b ? a : b);
     final avg = stats.average;
 
     Widget column(int i, String key) {
@@ -160,11 +191,14 @@ class _MonthBars extends StatelessWidget {
       final isCur = key == current;
       final date = parseIso('$key-01');
       final h = amount < 0.005 || top < 0.005 ? 0.0 : (_height * amount / top).clamp(4.0, _height);
+      final ahead = isCur && likely != null && likely! > amount + 0.005;
+      final hLikely = ahead ? (_height * likely! / top).clamp(h, _height) : h;
       // The year goes under January and the first month, so a long run of months stays clear.
       final sub = isCur ? 'so far' : (date.month == 1 || i == 0 ? '${date.year}' : '');
       return Semantics(
         key: ValueKey('stats-month-$key'),
-        label: '${monthTitle(key)}${isCur ? ' so far' : ''}, ${money(amount)}',
+        label: '${monthTitle(key)}${isCur ? ' so far' : ''}, ${money(amount)}'
+            '${isCur && likely != null ? ', likely about ${aboutMoney(likely!)} by the ${ordinalDay(lastDay)}' : ''}',
         selected: isSel,
         button: true,
         excludeSemantics: true,
@@ -177,13 +211,21 @@ class _MonthBars extends StatelessWidget {
                 height: _height,
                 child: Align(
                   alignment: Alignment.bottomCenter,
-                  child: Container(
-                    width: 28,
-                    height: h,
-                    decoration: BoxDecoration(
-                      color: isSel ? primary : k.barIdle,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
+                  child: Stack(
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      // Where this month is likely to end, as a dashed outline above what's spent.
+                      if (ahead)
+                        CustomPaint(size: Size(28, hLikely), painter: _DashedOutline(k.muted)),
+                      Container(
+                        width: 28,
+                        height: h,
+                        decoration: BoxDecoration(
+                          color: isSel ? primary : k.barIdle,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -276,6 +318,30 @@ class _Dashes extends CustomPainter {
   bool shouldRepaint(_Dashes old) => old.color != color;
 }
 
+/// A rounded bar outline drawn in dashes: where this month's spending is likely to end.
+class _DashedOutline extends CustomPainter {
+  final Color color;
+  _DashedOutline(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final r = Radius.circular(size.width / 2);
+    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, r).deflate(0.75));
+    for (final m in path.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 7) {
+        canvas.drawPath(m.extractPath(d, (d + 4).clamp(0, m.length)), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedOutline old) => old.color != color;
+}
+
 /// One spending type in the chosen month: its share as a bar in the type's colour, a tick at
 /// its usual amount, and a note on how it compares.
 class _TypeRow extends StatelessWidget {
@@ -284,19 +350,25 @@ class _TypeRow extends StatelessWidget {
   final double? usual;
   final double scale;
   final bool current;
+
+  /// What this type is likely to reach by day [lastDay] (this month with a forecast only).
+  final double? likely;
+  final int lastDay;
   const _TypeRow({
     required this.category,
     required this.amount,
     required this.usual,
     required this.scale,
     required this.current,
+    required this.likely,
+    required this.lastDay,
   });
 
   @override
   Widget build(BuildContext context) {
     final k = KiraColors.of(context);
     final cat = categoryOf(category);
-    final note = typeNote(amount, usual, current: current);
+    final note = typeNote(amount, usual, current: current, likely: likely, lastDay: lastDay);
     double share(double v) => scale < 0.005 ? 0 : (v / scale).clamp(0.0, 1.0);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),

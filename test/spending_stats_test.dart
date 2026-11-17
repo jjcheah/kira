@@ -81,4 +81,12 @@ void main() {
     expect(typeNote(10, 0, current: false), (text: 'RM 10.00 more than usual', more: true));
     expect(typeNote(10, null, current: false), isNull);
   });
+
+  test('this month says what a type is likely to reach', () {
+    expect(typeNote(300, 600, current: true, likely: 640, lastDay: 30), (text: 'Likely about RM 640 by the 30th', more: true));
+    expect(typeNote(300, 600, current: true, likely: 590, lastDay: 30), (text: 'Likely about RM 590 by the 30th', more: false));
+    expect(typeNote(700, 600, current: true, likely: 900, lastDay: 30), (text: 'Already RM 100.00 over a usual month', more: true));
+    expect(typeNote(12.5, null, current: true, likely: 40, lastDay: 31), (text: 'Likely about RM 40 by the 31st', more: false));
+    expect(typeNote(12.5, 0, current: true, likely: 40, lastDay: 30), (text: 'Likely about RM 40 by the 30th', more: false));
+  });
 }
