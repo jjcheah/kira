@@ -237,6 +237,17 @@ class NotificationParser {
   }
 }
 
+/// A merchant name without the status words older versions kept at its end:
+/// "ZUS Coffee successfully" becomes "ZUS Coffee", "Mydin telah berjaya" becomes "Mydin".
+String withoutStatusWords(String name) {
+  final tail = RegExp(r'\s+(?:successfully|successful|berjaya|telah|is|was|has)$', caseSensitive: false);
+  var s = name.trim();
+  while (tail.hasMatch(s)) {
+    s = s.replaceFirst(tail, '').trim();
+  }
+  return s.isEmpty ? name : s;
+}
+
 /// Decides whether a new capture repeats one already captured or saved.
 /// A payment often shows up twice: once from the bank and once from the
 /// e-wallet or merchant app, within a few minutes of each other.

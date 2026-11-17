@@ -60,6 +60,7 @@ class AppState extends ChangeNotifier {
     s.expenses = await s.db.allExpenses();
     s.pending = await s.db.allPending();
     s.learned = await s.db.learned();
+    await s._tidyNames();
     try {
       s.apiKey = await s.secure.read(key: 'anthropic_api_key');
     } catch (_) {
@@ -69,6 +70,25 @@ class AppState extends ChangeNotifier {
     await s.refreshCaptureStatus();
     s.capture.onNewCapture(s.pollCaptures);
     return s;
+  }
+
+  /// Records read from notifications by older versions can end in "successfully" or
+  /// "berjaya". Removes those words; names typed by hand are left alone.
+  Future<void> _tidyNames() async {
+    for (final (i, e) in expenses.indexed) {
+      if (e.source != Source.notification) continue;
+      final name = withoutStatusWords(e.item);
+      if (name == e.item) continue;
+      expenses[i] = e.copyWith(item: name);
+      await db.upsertExpense(expenses[i]);
+    }
+    for (final p in pending) {
+      if (p.source != Source.notification) continue;
+      final name = withoutStatusWords(p.item);
+      if (name == p.item) continue;
+      p.item = name;
+      await db.upsertPending(p);
+    }
   }
 
   // ---------- settings ----------

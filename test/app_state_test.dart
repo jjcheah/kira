@@ -292,6 +292,20 @@ void main() {
   });
 
   group('expenses, months and export', () {
+    test('names read by older versions lose "successfully" and "berjaya" when the app opens', () async {
+      final s = await freshState();
+      Expense rec(String id, String item, Source source) => Expense(
+        id: id, amount: 5, item: item, category: 'food', payment: 'bank', date: '2026-11-16', createdAt: 1, source: source);
+      await s.restoreExpense(rec('a', 'ZUS Coffee successfully', Source.notification));
+      await s.restoreExpense(rec('b', 'Mydin telah berjaya', Source.notification));
+      await s.restoreExpense(rec('c', 'Kopi berjaya', Source.quick));
+      await s.restoreExpense(rec('d', 'Tealive', Source.notification));
+      final again = await reopen(s);
+      final names = {for (final e in again.expenses) e.id: e.item};
+      expect(names, {'a': 'ZUS Coffee', 'b': 'Mydin', 'c': 'Kopi berjaya', 'd': 'Tealive'});
+      expect({for (final e in (await reopen(again)).expenses) e.id: e.item}, names);
+    });
+
     Expense ex(String id, double amount, String date, {String item = 'Kopi', String cat = 'food'}) =>
         Expense(id: id, amount: amount, item: item, category: cat, payment: 'cash', date: date, createdAt: 1);
 

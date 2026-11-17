@@ -5,6 +5,14 @@ import 'package:kira/parsing/notification_parser.dart';
 import 'package:kira/parsing/text_parser.dart';
 
 void main() {
+  test('withoutStatusWords trims only trailing status words', () {
+    expect(withoutStatusWords('ZUS Coffee successfully'), 'ZUS Coffee');
+    expect(withoutStatusWords('Mydin telah berjaya'), 'Mydin');
+    expect(withoutStatusWords('Shell is successful'), 'Shell');
+    expect(withoutStatusWords('Berjaya Times Square'), 'Berjaya Times Square');
+    expect(withoutStatusWords('successfully'), 'successfully');
+  });
+
   final now = DateTime(2026, 11, 15, 12);
   const parser = TextParser();
 
