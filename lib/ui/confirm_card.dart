@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../models.dart';
 import '../state/app_state.dart';
@@ -63,7 +64,7 @@ class _ConfirmCardState extends State<ConfirmCard> {
       return;
     }
     final t = entrySeconds(p);
-    final secs = t != null && t > 0 ? ' · ${t.toStringAsFixed(1)} s' : '';
+    final secs = t != null && t > 0 ? ' in ${t.toStringAsFixed(1)} s' : '';
     messenger.showSnackBar(SnackBar(
       content: Text('Saved ${_isIn ? '+ ' : ''}${money(p.amount!)}$secs'),
       duration: const Duration(seconds: 2),
@@ -89,8 +90,8 @@ class _ConfirmCardState extends State<ConfirmCard> {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final t = Theme.of(context).textTheme;
+    final k = KiraColors.of(context);
     final flagged = p.flag != Flag.none;
-    final border = flagged ? c.tertiary : c.primary;
 
     final source = switch (p.source) {
       Source.notification => 'From ${p.app ?? 'a'} notification',
@@ -98,118 +99,147 @@ class _ConfirmCardState extends State<ConfirmCard> {
       Source.quick => 'Read instantly',
     };
 
+    // A check-this note, in kunyit: why this one is not counted unless saved.
     final note = !flagged
         ? null
         : Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: c.tertiaryContainer,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(p.flag == Flag.transfer ? Icons.swap_horiz : Icons.copy_all,
-                    size: 18, color: c.onTertiaryContainer),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    switch (p.flag) {
-                      Flag.transfer when _isIn =>
-                        'Looks like money moved from your own account. It is not income, so it is not counted unless you save it.',
-                      Flag.transfer =>
-                        'Looks like a top-up or a transfer to your own account. It is not spending, so it is not counted unless you save it.',
-                      _ => 'The same amount was recorded a few minutes ago. This may be the same payment notified twice.',
-                    },
-                    style: t.bodySmall?.copyWith(color: c.onTertiaryContainer),
-                  ),
-                ),
-              ],
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(color: k.note, borderRadius: BorderRadius.circular(10)),
+            child: Text(
+              switch (p.flag) {
+                Flag.transfer when _isIn =>
+                  'Looks like money moved from your own account. It is not income, so it is not counted unless you save it.',
+                Flag.transfer =>
+                  'Looks like a top-up or a transfer to your own account. It is not spending, so it is not counted unless you save it.',
+                _ => 'The same amount was recorded a few minutes ago. This may be the same payment notified twice.',
+              },
+              style: TextStyle(fontSize: 14, height: 1.4, color: k.onNote),
             ),
           );
 
+    // On a flagged slip, the likely answer (not counting it) is the filled button.
+    final notCounted = switch (p.flag) {
+      Flag.transfer => _isIn ? 'Not income' : 'Not spending',
+      Flag.duplicate => 'Skip duplicate',
+      Flag.none => 'Discard',
+    };
+    final quiet = TextButton.styleFrom(foregroundColor: k.muted);
     final buttons = Wrap(
       alignment: WrapAlignment.end,
       spacing: 8,
       runSpacing: 8,
-      children: [
-        OutlinedButton(
-          onPressed: _busy ? null : _discard,
-          child: Text(switch (p.flag) {
-            Flag.transfer => _isIn ? 'Not income' : 'Not spending',
-            Flag.duplicate => 'Skip duplicate',
-            Flag.none => 'Discard',
-          }),
-        ),
-        FilledButton(
-          onPressed: _busy ? null : _save,
-          child: Text(flagged ? 'Save anyway' : 'Save'),
-        ),
-      ],
+      children: flagged
+          ? [
+              TextButton(onPressed: _busy ? null : _save, style: quiet, child: const Text('Save anyway')),
+              FilledButton(onPressed: _busy ? null : _discard, child: Text(notCounted)),
+            ]
+          : [
+              TextButton(onPressed: _busy ? null : _discard, style: quiet, child: Text(notCounted)),
+              FilledButton(
+                onPressed: _busy ? null : _save,
+                style: FilledButton.styleFrom(minimumSize: const Size(104, 44)),
+                child: const Text('Save'),
+              ),
+            ],
     );
 
     return Container(
       decoration: BoxDecoration(
-        color: c.surface,
+        color: k.sheet,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border, width: 1.5),
+        border: Border.all(color: _editing ? c.primary : k.rule, width: _editing ? 1.5 : 1),
       ),
-      padding: const EdgeInsets.all(12),
-      child: _editing ? _form(c, t, source, note, buttons) : _short(c, t, note, buttons),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: _editing ? _form(c, t, source, note, buttons) : _short(k, note, buttons),
     );
   }
 
-  /// The short card: amount and what, one line of details, the warning, the buttons.
-  Widget _short(ColorScheme c, TextTheme t, Widget? note, Widget buttons) {
-    final details = [
-      categoryOf(p.category).label,
-      paymentLabel(p.payment),
-      dayTitle(p.date),
-      if (p.source == Source.notification && p.app != null) 'from ${p.app}',
-    ].join(' · ');
+  /// Where it came from: "From Touch 'n Go, 9:41 am", or the day for a typed entry.
+  String _origin() {
+    if (p.source == Source.notification && p.app != null) {
+      final at = DateTime.fromMillisecondsSinceEpoch(p.capturedAt);
+      final time = DateFormat('h:mm a').format(at).toLowerCase();
+      return p.date == isoDay(DateTime.now()) ? 'From ${p.app}, $time' : 'From ${p.app}, ${dayTitle(p.date)}';
+    }
+    return dayTitle(p.date);
+  }
+
+  /// The slip: what and how much, the category and payment as tags, where it came from,
+  /// the note, the buttons. Tap the top to edit.
+  Widget _short(KiraColors k, Widget? note, Widget buttons) {
+    final cat = categoryOf(p.category);
     final amount = p.amount == null
-        ? Text('No amount', style: t.titleMedium?.copyWith(color: c.error, fontWeight: FontWeight.w700))
+        ? Text('No amount', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: k.cili))
         : Text(
             '${_isIn ? '+ ' : ''}${money(p.amount!)}',
-            style: t.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: _isIn ? KiraColors.of(context).moneyIn : null,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+            maxLines: 1,
+            style: amountStyle(25, color: _isIn ? k.moneyIn : k.ink),
           );
+    Widget tag(String label, {IconData? icon}) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          decoration: BoxDecoration(color: k.tile, borderRadius: BorderRadius.circular(8)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[Icon(icon, size: 14, color: k.tileIcon), const SizedBox(width: 5)],
+              Flexible(child: Text(label, style: TextStyle(fontSize: 13, color: k.ink))),
+            ],
+          ),
+        );
+    final fromNotification = p.source == Source.notification;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        InkWell(
-          onTap: () => setState(() => _editing = true),
-          borderRadius: BorderRadius.circular(10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
+        Semantics(
+          button: true,
+          hint: 'Edit',
+          child: InkWell(
+            onTap: () => setState(() => _editing = true),
+            borderRadius: BorderRadius.circular(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Wrap: a long name goes under the amount instead of squeezing it.
-                    Wrap(
-                      spacing: 10,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [amount, Text(p.item, style: t.bodyLarge)],
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(p.item, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: k.ink)),
+                      ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(details, style: t.bodySmall?.copyWith(color: c.onSurfaceVariant)),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: amount),
+                    ),
                   ],
                 ),
-              ),
-              IconButton(
-                tooltip: 'Edit',
-                icon: const Icon(Icons.edit_outlined, size: 20),
-                onPressed: () => setState(() => _editing = true),
-              ),
-            ],
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    tag(cat.label, icon: cat.icon),
+                    tag(paymentLabel(p.payment)),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (fromNotification) ...[
+                          Icon(Icons.bolt, size: 14, color: k.muted),
+                          const SizedBox(width: 3),
+                        ],
+                        Flexible(child: Text(_origin(), style: TextStyle(fontSize: 13, color: k.muted))),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-        if (note != null) ...[const SizedBox(height: 8), note],
-        const SizedBox(height: 8),
+        if (note != null) ...[const SizedBox(height: 10), note],
+        const SizedBox(height: 6),
         buttons,
       ],
     );

@@ -84,7 +84,7 @@ void main() {
     await start(tester);
     tester.view.physicalSize = const Size(1080, 2400); // 360 dp wide
     await type(tester, 'nasi lemak 5');
-    await tester.tap(find.byTooltip('Edit'));
+    await tester.tap(find.text('Nasi lemak'));
     await tester.pumpAndSettle();
     // Normal text: side by side.
     expect(amount().top, what().top);
@@ -147,9 +147,10 @@ void main() {
     expect(s.pending, hasLength(1));
     expect(s.expenses, isEmpty, reason: 'the top-up is not counted');
     expect(find.text('ZUS Coffee Bangsar'), findsOneWidget);
-    expect(find.textContaining("from Touch 'n Go"), findsOneWidget);
+    expect(find.textContaining("From Touch 'n Go, "), findsOneWidget);
+    expect(find.text('Food & drinks'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Edit'));
+    await tester.tap(find.text('ZUS Coffee Bangsar'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Show notification'));
     await tester.pumpAndSettle();
@@ -165,8 +166,9 @@ void main() {
     final s = await start(tester);
     await type(tester, 'nasi lemak 5');
     expect(find.byType(TextField), findsOneWidget, reason: 'only the note box; the card has no fields');
-    expect(find.textContaining('Food & drinks · '), findsOneWidget);
-    expect(find.textContaining('Today'), findsOneWidget);
+    expect(find.text('Food & drinks'), findsOneWidget);
+    expect(find.text('Cash'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
 
     await tester.tap(find.text('Nasi lemak'));
     await tester.pumpAndSettle();
