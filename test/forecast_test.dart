@@ -80,4 +80,74 @@ void main() {
       expect(g.values.single.day, 28);
     });
   });
+
+  group('forecast', () {
+    final today = DateTime(2026, 11, 20);
+
+    List<Expense> month() => [
+          rec(210, 'insurance', '2026-09-25', item: 'Great Eastern'),
+          rec(210, 'insurance', '2026-10-24', item: 'Great Eastern'),
+          inRec(4600, 'salary', '2026-09-28', item: 'Gaji'),
+          inRec(4600, 'salary', '2026-10-28', item: 'Gaji'),
+          rec(280, 'food', '2026-10-01', item: 'lunch'),
+          rec(280, 'food', '2026-11-05', item: 'lunch'),
+          rec(350, 'shopping', '2026-11-02', item: 'laptop'),
+          rec(20, 'food', '2026-11-20', item: 'teh'),
+        ];
+
+    test('learning until 14 days of records', () {
+      final early = forecast([rec(10, 'food', '2026-11-10')], today);
+      expect(early.learning, isTrue);
+      expect(early.learningUntil, '2026-11-24');
+      expect(forecast([rec(10, 'food', '2026-11-06')], today).learning, isFalse);
+      final none = forecast([], today);
+      expect(none.learning, isTrue);
+      expect(none.learningUntil, isNull);
+    });
+
+    test('adds up so far, still to come and the everyday pace', () {
+      final f = forecast(month(), today);
+      expect(f.learning, isFalse);
+      expect(f.month, '2026-11');
+      expect(f.lastDay, 30);
+      expect(f.daysLeft, 10);
+      expect(f.outSoFar, 650);
+      expect(f.inSoFar, 0);
+      // 560 of food over the 56 days 25 Sep to 19 Nov; the laptop (over RM 300), the repeating
+      // insurance and today's teh are left out.
+      expect(f.dailyPace, {'food': 10.0});
+      expect(f.toCome.map((e) => (e.name, e.day, e.amount, e.direction)).toList(), [
+        ('Great Eastern', 25, 210.0, Direction.moneyOut),
+        ('Gaji', 28, 4600.0, Direction.moneyIn),
+      ]);
+      expect(f.expectedOut, 960);
+      expect(f.expectedIn, 4600);
+      expect(f.left, 3640);
+      expect(f.likelyFor('food'), 400);
+      expect(f.likelyFor('insurance'), 210);
+      expect(f.likelyFor('shopping'), 350);
+      expect(f.hasMoneyIn, isTrue);
+    });
+
+    test('a repeating payment already made this month is not still to come', () {
+      final f = forecast([...month(), rec(210, 'insurance', '2026-11-21', item: 'Great Eastern')], today);
+      expect(f.toCome.map((e) => e.name), ['Gaji']);
+      expect(f.outSoFar, 860);
+    });
+
+    test('the last day of the month has no days left', () {
+      final f = forecast(month(), DateTime(2026, 11, 30));
+      expect(f.daysLeft, 0);
+      expect(f.expectedOut, 650 + 210);
+    });
+
+    test('a short window starts at the first record', () {
+      final f = forecast([rec(140, 'food', '2026-11-01')], today);
+      expect(f.dailyPace['food'], closeTo(140 / 19, 1e-9));
+    });
+
+    test('no money in ever', () {
+      expect(forecast(month().where((e) => e.direction == Direction.moneyOut).toList(), today).hasMoneyIn, isFalse);
+    });
+  });
 }

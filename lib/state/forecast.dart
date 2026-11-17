@@ -73,3 +73,150 @@ Map<String, ExpectedItem> repeatingGroups(List<Expense> all, String month) {
   });
   return out;
 }
+
+/// Where this month is heading: money in and out so far, what is still expected, and the
+/// everyday pace of spending for the days left.
+class Forecast {
+  /// Fewer than 14 days of records: no forecast is shown. Every amount is then 0.
+  final bool learning;
+
+  /// ISO date the forecast first appears; null when not learning or with no records.
+  final String? learningUntil;
+
+  /// `YYYY-MM`.
+  final String month;
+
+  /// Days in the month.
+  final int lastDay;
+
+  /// Days in the month after today.
+  final int daysLeft;
+
+  /// Any money in was ever recorded. Without it, there is nothing to compare spending with.
+  final bool hasMoneyIn;
+
+  /// All records dated in this month.
+  final double inSoFar, outSoFar;
+  final Map<String, double> outSoFarByType;
+
+  /// Repeating payments and money in with no record yet this month, by day, then name.
+  final List<ExpectedItem> toCome;
+
+  /// Spending type -> RM per day, only above zero, largest first.
+  final Map<String, double> dailyPace;
+
+  const Forecast({
+    required this.learning,
+    required this.learningUntil,
+    required this.month,
+    required this.lastDay,
+    required this.daysLeft,
+    required this.hasMoneyIn,
+    required this.inSoFar,
+    required this.outSoFar,
+    required this.outSoFarByType,
+    required this.toCome,
+    required this.dailyPace,
+  });
+
+  double _toCome(Direction d, [String? type]) => toCome
+      .where((e) => e.direction == d && (type == null || e.category == type))
+      .fold(0.0, (a, e) => a + e.amount);
+
+  double get expectedIn => inSoFar + _toCome(Direction.moneyIn);
+  double get expectedOut =>
+      outSoFar + _toCome(Direction.moneyOut) + dailyPace.values.fold(0.0, (a, v) => a + v) * daysLeft;
+  double get left => expectedIn - expectedOut;
+
+  /// What a spending type is likely to reach by the end of the month.
+  double likelyFor(String type) =>
+      (outSoFarByType[type] ?? 0) + (dailyPace[type] ?? 0) * daysLeft + _toCome(Direction.moneyOut, type);
+}
+
+/// Records needed before a forecast is shown.
+const learningDays = 14;
+
+/// Days the everyday pace looks back over, ending yesterday.
+const paceWindowDays = 56;
+
+/// A single record over this, not repeating, is a one-off and is left out of the pace.
+const oneOffOver = 300.0;
+
+DateTime _utc(String iso) {
+  final d = parseIso(iso);
+  return DateTime.utc(d.year, d.month, d.day);
+}
+
+String _iso(DateTime utc) => isoDay(DateTime(utc.year, utc.month, utc.day));
+
+Forecast forecast(List<Expense> all, DateTime today) {
+  final day = DateTime.utc(today.year, today.month, today.day);
+  final month = monthKey(today);
+  final lastDay = _daysIn(today.year, today.month);
+  final first = all.isEmpty ? null : all.map((e) => e.date).reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
+  final learning = first == null || day.difference(_utc(first)).inDays < learningDays;
+  if (learning) {
+    return Forecast(
+      learning: true,
+      learningUntil: first == null ? null : _iso(_utc(first).add(const Duration(days: learningDays))),
+      month: month,
+      lastDay: lastDay,
+      daysLeft: lastDay - today.day,
+      hasMoneyIn: all.any((e) => e.direction == Direction.moneyIn),
+      inSoFar: 0,
+      outSoFar: 0,
+      outSoFarByType: const {},
+      toCome: const [],
+      dailyPace: const {},
+    );
+  }
+
+  var inSoFar = 0.0, outSoFar = 0.0;
+  final byType = <String, double>{};
+  final seen = <String>{};
+  for (final e in all.where((e) => e.date.startsWith(month))) {
+    seen.add(groupKey(e));
+    if (e.direction == Direction.moneyIn) {
+      inSoFar += e.amount;
+    } else {
+      outSoFar += e.amount;
+      byType[e.category] = (byType[e.category] ?? 0) + e.amount;
+    }
+  }
+
+  final groups = repeatingGroups(all, month);
+  final toCome = [
+    for (final g in groups.entries)
+      if (!seen.contains(g.key)) g.value,
+  ]..sort((a, b) => a.day != b.day ? a.day.compareTo(b.day) : a.name.compareTo(b.name));
+
+  // Everyday pace: the window ends yesterday and starts no earlier than the first record.
+  final end = day.subtract(const Duration(days: 1));
+  var start = day.subtract(const Duration(days: paceWindowDays));
+  if (_utc(first).isAfter(start)) start = _utc(first);
+  final from = _iso(start), to = _iso(end);
+  final windowDays = end.difference(start).inDays + 1;
+  final pace = <String, double>{};
+  for (final e in all) {
+    if (e.direction != Direction.moneyOut || e.amount > oneOffOver) continue;
+    if (e.date.compareTo(from) < 0 || e.date.compareTo(to) > 0) continue;
+    if (groups.containsKey(groupKey(e))) continue;
+    pace[e.category] = (pace[e.category] ?? 0) + e.amount;
+  }
+  pace.updateAll((_, v) => v / windowDays);
+  pace.removeWhere((_, v) => v <= 0);
+
+  return Forecast(
+    learning: false,
+    learningUntil: null,
+    month: month,
+    lastDay: lastDay,
+    daysLeft: lastDay - today.day,
+    hasMoneyIn: all.any((e) => e.direction == Direction.moneyIn),
+    inSoFar: inSoFar,
+    outSoFar: outSoFar,
+    outSoFarByType: byType,
+    toCome: toCome,
+    dailyPace: Map.fromEntries(pace.entries.toList()..sort((a, b) => b.value.compareTo(a.value))),
+  );
+}
