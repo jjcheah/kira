@@ -403,6 +403,29 @@ void main() {
     expect(find.textContaining('over a usual month'), findsNothing, reason: 'this month is the lowest so far');
   });
 
+  testWidgets('settings: capture shows On, and the theme can be set to dark and back', (tester) async {
+    final s = await start(tester);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Automatic capture: On'), findsOneWidget);
+    Brightness now() => Theme.of(tester.element(find.byType(SettingsScreen))).brightness;
+    expect(now(), Brightness.light);
+
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('theme-mode')), 200, scrollable: settingsList());
+    await tester.tap(find.byKey(const ValueKey('theme-mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark').last);
+    await tester.pumpAndSettle();
+    expect(now(), Brightness.dark);
+    expect(s.prefs.getString('theme'), 'dark');
+
+    await tester.tap(find.byKey(const ValueKey('theme-mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Phone default').last);
+    await tester.pumpAndSettle();
+    expect(now(), Brightness.light);
+  });
+
   testWidgets('settings: capture log, muting an app, forgetting learned words', (tester) async {
     final cap = FakeCapture()..post('com.shopee.my', '11.11 deals', 'Claim your RM10 voucher now!');
     final s = await start(tester, capture: cap);
@@ -479,6 +502,7 @@ void main() {
     final s = await start(tester);
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Claude API key'), 200, scrollable: settingsList());
     await tester.tap(find.text('Claude API key'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'sk-ant-abc-9876');

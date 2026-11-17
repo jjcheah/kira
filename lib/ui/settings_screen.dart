@@ -26,13 +26,13 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
-          header('Automatic capture'),
+          header('Payment notifications'),
           ListTile(
             leading: Icon(
               s.captureEnabled ? Icons.notifications_active : Icons.notifications_off_outlined,
               color: s.captureEnabled ? c.primary : c.onSurfaceVariant,
             ),
-            title: Text(s.captureEnabled ? 'On' : 'Off'),
+            title: Text('Automatic capture: ${s.captureEnabled ? 'On' : 'Off'}'),
             subtitle: Text(s.captureEnabled
                 ? 'Kira reads payment and money-received notifications that mention an amount in RM.'
                 : 'Allow notification access so payments record themselves.'),
@@ -92,6 +92,23 @@ class SettingsScreen extends StatelessWidget {
                 DropdownMenuItem(value: 'ms_MY', child: Text('Bahasa Melayu')),
               ],
               onChanged: (v) => s.setVoiceLocale(v ?? ''),
+            ),
+          ),
+
+          header('Appearance'),
+          ListTile(
+            leading: const Icon(Icons.contrast),
+            title: const Text('Theme'),
+            trailing: DropdownButton<ThemeMode>(
+              key: const ValueKey('theme-mode'),
+              value: s.themeMode,
+              underline: const SizedBox(),
+              items: const [
+                DropdownMenuItem(value: ThemeMode.system, child: Text('Phone default')),
+                DropdownMenuItem(value: ThemeMode.light, child: Text('Light')),
+                DropdownMenuItem(value: ThemeMode.dark, child: Text('Dark')),
+              ],
+              onChanged: (v) => s.setThemeMode(v ?? ThemeMode.system),
             ),
           ),
 

@@ -23,12 +23,16 @@ class KiraApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppScope(
       notifier: state,
-      child: MaterialApp(
-        title: 'Kira',
-        debugShowCheckedModeBanner: false,
-        theme: kiraTheme(Brightness.light),
-        darkTheme: kiraTheme(Brightness.dark),
-        home: const _Gate(),
+      child: ListenableBuilder(
+        listenable: state,
+        builder: (context, _) => MaterialApp(
+          title: 'Kira',
+          debugShowCheckedModeBanner: false,
+          theme: kiraTheme(Brightness.light),
+          darkTheme: kiraTheme(Brightness.dark),
+          themeMode: state.themeMode,
+          home: const _Gate(),
+        ),
       ),
     );
   }
