@@ -11,39 +11,37 @@ enum Direction {
 
 Direction directionFromKey(String? key) => key == 'in' ? Direction.moneyIn : Direction.moneyOut;
 
-/// Colour for money coming in.
-const Color moneyInColor = Color(0xFF1E8E4E);
-
 /// A type of record. `key` is what gets stored in the database and must not change.
 class Category {
   final String key;
   final String label;
   final IconData icon;
+  /// Muted colour, used only in Stats; elsewhere a category is a neutral icon.
   final Color color;
   const Category(this.key, this.label, this.icon, this.color);
 }
 
 /// Spending types. Other stays last.
 const spendingCategories = <Category>[
-  Category('food', 'Food & drinks', Icons.restaurant, Color(0xFFD9822B)),
-  Category('transport', 'Transport', Icons.directions_car, Color(0xFF2F6FCF)),
-  Category('groceries', 'Groceries', Icons.shopping_basket, Color(0xFF3E9A4B)),
-  Category('shopping', 'Shopping', Icons.shopping_bag, Color(0xFFB4479B)),
-  Category('bills', 'Bills', Icons.receipt_long, Color(0xFF7A5BC7)),
-  Category('fun', 'Fun & leisure', Icons.celebration, Color(0xFFD2475A)),
-  Category('health', 'Health', Icons.local_hospital, Color(0xFF1F9AA6)),
-  Category('family', 'Family', Icons.family_restroom, Color(0xFFC0675A)),
-  Category('education', 'Education', Icons.school, Color(0xFF4A6FA5)),
-  Category('insurance', 'Insurance / takaful', Icons.health_and_safety, Color(0xFF6B7F3A)),
+  Category('food', 'Food & drinks', Icons.restaurant, Color(0xFFC9772E)),
+  Category('transport', 'Transport', Icons.directions_car, Color(0xFF3F6FB5)),
+  Category('groceries', 'Groceries', Icons.shopping_basket, Color(0xFF4D8F55)),
+  Category('shopping', 'Shopping', Icons.shopping_bag, Color(0xFFA5508F)),
+  Category('bills', 'Bills', Icons.receipt_long, Color(0xFF6F5BB5)),
+  Category('fun', 'Fun & leisure', Icons.celebration, Color(0xFFB5485A)),
+  Category('health', 'Health', Icons.local_hospital, Color(0xFF2E8C94)),
+  Category('family', 'Family', Icons.family_restroom, Color(0xFFB5655A)),
+  Category('education', 'Education', Icons.school, Color(0xFF4F6B9C)),
+  Category('insurance', 'Insurance / takaful', Icons.health_and_safety, Color(0xFF6E7D3F)),
   Category('other', 'Other', Icons.more_horiz, Color(0xFF8A948F)),
 ];
 
 /// Money-in types. Other stays last.
 const incomeCategories = <Category>[
-  Category('salary', 'Salary', Icons.work, Color(0xFF1E8E4E)),
-  Category('side', 'Side income', Icons.storefront, Color(0xFF0F7C8C)),
-  Category('refund', 'Refund / cashback', Icons.undo, Color(0xFF8C7A0F)),
-  Category('from_others', 'From others', Icons.people, Color(0xFF5E6AD2)),
+  Category('salary', 'Salary', Icons.work, Color(0xFF3F8A5C)),
+  Category('side', 'Side income', Icons.storefront, Color(0xFF2E7F8A)),
+  Category('refund', 'Refund / cashback', Icons.undo, Color(0xFF8A7A2E)),
+  Category('from_others', 'From others', Icons.people, Color(0xFF5E68B0)),
   Category('other_in', 'Other', Icons.more_horiz, Color(0xFF7D8F86)),
 ];
 

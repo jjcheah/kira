@@ -5,6 +5,7 @@ import '../util.dart';
 import 'app_scope.dart';
 import 'expense_sheet.dart';
 import 'month_summary.dart';
+import 'kira_theme.dart';
 
 /// The History tab: every saved record (money in and out) for a month, grouped by day.
 class ExpensesScreen extends StatefulWidget {
@@ -176,7 +177,7 @@ class _ExpenseTile extends StatelessWidget {
           e.direction == Direction.moneyIn ? '+ ${money(e.amount)}' : money(e.amount),
           style: TextStyle(
             fontWeight: FontWeight.w600,
-            color: e.direction == Direction.moneyIn ? moneyInColor : null,
+            color: e.direction == Direction.moneyIn ? KiraColors.of(context).moneyIn : null,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),

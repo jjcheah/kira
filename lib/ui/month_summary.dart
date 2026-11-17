@@ -5,6 +5,7 @@ import '../models.dart';
 import '../state/month_totals.dart';
 import '../util.dart';
 import 'app_scope.dart';
+import 'kira_theme.dart';
 
 /// In, out and what is left for one month, then spending by type and money in by type.
 class MonthSummary extends StatelessWidget {
@@ -59,7 +60,7 @@ class MonthSummary extends StatelessWidget {
             if (totals.isEmpty)
               Text('Nothing recorded yet', style: small)
             else ...[
-              line('In', '+ ${money(totals.moneyIn)}', color: moneyInColor),
+              line('In', '+ ${money(totals.moneyIn)}', color: KiraColors.of(context).moneyIn),
               line('Out', '− ${money(totals.moneyOut)}'),
               const Divider(height: 12),
               line('Left', leftText(totals.left), color: totals.left < 0 ? c.error : null, bold: true),
@@ -118,7 +119,7 @@ class MonthSummary extends StatelessWidget {
                       Text(
                         '+ ${money(r.value)}',
                         style: t.bodySmall?.copyWith(
-                          color: moneyInColor,
+                          color: KiraColors.of(context).moneyIn,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),

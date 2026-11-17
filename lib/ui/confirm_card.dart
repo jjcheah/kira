@@ -4,6 +4,7 @@ import '../models.dart';
 import '../state/app_state.dart';
 import '../util.dart';
 import 'app_scope.dart';
+import 'kira_theme.dart';
 
 /// One item in the confirm inbox: everything pre-filled, one tap to save.
 /// Short by default; tap it to open the full form. Opens as the form when there is no amount.
@@ -172,7 +173,7 @@ class _ConfirmCardState extends State<ConfirmCard> {
             '${_isIn ? '+ ' : ''}${money(p.amount!)}',
             style: t.titleMedium?.copyWith(
               fontWeight: FontWeight.w700,
-              color: _isIn ? moneyInColor : null,
+              color: _isIn ? KiraColors.of(context).moneyIn : null,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           );
@@ -241,12 +242,12 @@ class _ConfirmCardState extends State<ConfirmCard> {
               style: TextStyle(
                 fontWeight: FontWeight.w600,
                 fontSize: 16,
-                color: _isIn ? moneyInColor : null,
+                color: _isIn ? KiraColors.of(context).moneyIn : null,
               ),
               decoration: InputDecoration(
                 // No "+" here: it would push large amounts out of the box. Green says "in".
                 prefixText: 'RM ',
-                prefixStyle: _isIn ? const TextStyle(color: moneyInColor) : null,
+                prefixStyle: _isIn ? TextStyle(color: KiraColors.of(context).moneyIn) : null,
                 hintText: '0.00',
                 labelText: 'Amount',
               ),

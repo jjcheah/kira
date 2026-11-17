@@ -1,0 +1,283 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../state/month_totals.dart';
+import '../util.dart';
+import 'app_scope.dart';
+import 'kira_theme.dart';
+
+/// Top of the Record tab, on Kira teal: this month's In / Out / Left as bars, what is left in
+/// large figures, and what was spent today (tap to open History).
+class RecordHeader extends StatelessWidget {
+  final VoidCallback? onOpenHistory;
+  const RecordHeader({super.key, this.onOpenHistory});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final k = KiraColors.of(context);
+    final now = DateTime.now();
+    final month = DateFormat('MMMM').format(now);
+    final totals = monthTotals(s.expensesIn(monthKey(now)));
+    final spentToday = monthTotals(s.expenses.where((e) => e.date == isoDay(now))).moneyOut;
+    final over = totals.left <= -0.005;
+    const white = Colors.white;
+    final soft = white.withValues(alpha: 0.82);
+
+    return Material(
+      color: k.header,
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(color: white),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+              child: Row(
+                children: [
+                  const Text(
+                    'Kira',
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: white),
+                  ),
+                  const SizedBox(width: 12),
+                  const Spacer(),
+                  if (s.captureEnabled && !s.captureStalled) Flexible(flex: 6, child: _CapturePill(dot: k.mint)),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _Bars(moneyIn: totals.moneyIn, moneyOut: totals.moneyOut, left: totals.left),
+                  const SizedBox(width: 22),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          over ? 'Over budget in $month' : 'Left in $month',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: soft),
+                        ),
+                        const SizedBox(height: 4),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: _BigAmount(totals.left.abs(), key: const ValueKey('left-amount'), color: over ? k.coral : white),
+                        ),
+                        const SizedBox(height: 12),
+                        _InOut(moneyIn: totals.moneyIn, moneyOut: totals.moneyOut, mint: k.mint),
+                        const SizedBox(height: 22),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (s.expenses.isNotEmpty)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: white.withValues(alpha: 0.2))),
+                ),
+                child: InkWell(
+                  key: const ValueKey('spent-today'),
+                  onTap: onOpenHistory,
+                  child: Semantics(
+                    hint: 'Opens History',
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 13, 14, 13),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Text('Spent today', style: TextStyle(fontSize: 15, color: white)),
+                          ),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(money(spentToday), style: amountStyle(19, color: white)),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.chevron_right, color: white, size: 22),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CapturePill extends StatelessWidget {
+  final Color dot;
+  const _CapturePill({required this.dot});
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 8),
+            const Flexible(
+              child: Text(
+                'Reading payment notifications',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "RM 1,240.50" with the sen set smaller, like a price tag.
+class _BigAmount extends StatelessWidget {
+  final double amount;
+  final Color color;
+  const _BigAmount(this.amount, {super.key, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = money(amount).replaceFirst('RM ', '');
+    final dot = text.lastIndexOf('.');
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: 'RM ',
+            style: amountStyle(19, color: color),
+          ),
+          TextSpan(
+            text: text.substring(0, dot),
+            style: amountStyle(58, color: color).copyWith(height: 1),
+          ),
+          TextSpan(
+            text: text.substring(dot),
+            style: amountStyle(28, color: color),
+          ),
+        ],
+      ),
+      maxLines: 1,
+    );
+  }
+}
+
+class _InOut extends StatelessWidget {
+  final double moneyIn, moneyOut;
+  final Color mint;
+  const _InOut({required this.moneyIn, required this.moneyOut, required this.mint});
+
+  @override
+  Widget build(BuildContext context) {
+    final label = TextStyle(fontSize: 14, color: Colors.white.withValues(alpha: 0.82));
+    Widget row(String name, String value, Color color) => Row(
+      children: [
+        Text(name, style: label),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: amountStyle(17, color: color, weight: FontWeight.w600),
+          ),
+        ),
+      ],
+    );
+    return Column(
+      children: [
+        row('In', '+ ${plainMoney(money(moneyIn))}', mint),
+        const SizedBox(height: 2),
+        row('Out', plainMoney(money(moneyOut)), Colors.white),
+      ],
+    );
+  }
+}
+
+/// In (mint), Out (white) and Left (kunyit) as bars on one baseline. A negative Left hangs
+/// below the baseline in coral.
+class _Bars extends StatelessWidget {
+  final double moneyIn, moneyOut, left;
+  const _Bars({required this.moneyIn, required this.moneyOut, required this.left});
+
+  static const _max = 120.0, _below = 18.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = KiraColors.of(context);
+    final top = [moneyIn, moneyOut, left.abs()].reduce(max);
+    double h(double v, double cap) => v < 0.005 || top < 0.005 ? 0 : max(6, min(cap, _max * v / top));
+
+    Widget bar(String label, Color color, double up, {double down = 0, Color? downColor}) => SizedBox(
+      width: 34,
+      child: Column(
+        children: [
+          SizedBox(
+            height: _max,
+            child: Align(alignment: Alignment.bottomCenter, child: _pill(up, color)),
+          ),
+          Container(height: 2, color: Colors.white.withValues(alpha: 0.35)),
+          SizedBox(
+            height: _below,
+            child: Align(alignment: Alignment.topCenter, child: _pill(down, downColor ?? color)),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Semantics(
+      label: 'This month: in ${money(moneyIn)}, out ${money(moneyOut)}, left ${leftText(left)}',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 22),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            bar('In', k.mint, h(moneyIn, _max)),
+            bar('Out', Colors.white, h(moneyOut, _max)),
+            left >= 0
+                ? bar('Left', k.kunyit, h(left, _max))
+                : bar('Left', k.kunyit, 0, down: h(-left, _below), downColor: k.coral),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pill(double height, Color color) => height <= 0
+      ? const SizedBox.shrink()
+      : Container(
+          width: 22,
+          height: height,
+          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(11)),
+        );
+}

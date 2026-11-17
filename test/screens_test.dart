@@ -5,7 +5,7 @@ import 'package:kira/main.dart';
 import 'package:kira/models.dart';
 import 'package:kira/state/app_state.dart';
 import 'package:intl/intl.dart';
-import 'package:kira/ui/home_screen.dart';
+import 'package:kira/ui/kira_theme.dart';
 import 'package:kira/ui/quick_entry_bar.dart';
 import 'package:kira/ui/settings_screen.dart';
 import 'package:kira/util.dart';
@@ -53,13 +53,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(cap.settingsOpened, 1);
     expect(s.onboarded, isTrue);
-    expect(find.text('What did you spend or earn?'), findsOneWidget);
+    expect(entryField(), findsOneWidget);
     expect(find.text('Automatic capture is off'), findsOneWidget);
   });
 
-  testWidgets('type an expense, confirm it, see it in the summary', (tester) async {
+  testWidgets('type an expense, confirm it, see it in the header', (tester) async {
     await start(tester);
-    expect(find.text('Auto-capture on'), findsOneWidget);
+    expect(find.text('Reading payment notifications'), findsOneWidget);
 
     await type(tester, 'nasi lemak 5');
     expect(find.text('To confirm'), findsOneWidget);
@@ -70,9 +70,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Saved RM 5.00'), findsOneWidget);
     expect(find.text('To confirm'), findsNothing);
-    expect(find.text('RM 5.00'), findsWidgets);
-    expect(find.text('Food & drinks'), findsOneWidget);
-    expect(find.textContaining('1 expense'), findsOneWidget);
+    final header = find.byKey(const ValueKey('record-header'));
+    final month = DateFormat('MMMM').format(DateTime.now());
+    expect(find.descendant(of: header, matching: find.text('Over budget in $month')), findsOneWidget);
+    final spent = find.byKey(const ValueKey('spent-today'));
+    expect(find.descendant(of: spent, matching: find.text('RM 5.00')), findsOneWidget);
   });
 
   testWidgets('with large text on a narrow phone, the card amount gets its own full-width row', (tester) async {
@@ -96,6 +98,8 @@ void main() {
 
   testWidgets('example chip, editing the amount on the card, and Save all', (tester) async {
     final s = await start(tester);
+    await tester.ensureVisible(find.widgetWithText(ActionChip, 'kopi 4.50, roti canai 2'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ActionChip, 'kopi 4.50, roti canai 2'));
     await tester.pumpAndSettle();
     expect(find.text('Save all 2'), findsOneWidget);
@@ -183,10 +187,10 @@ void main() {
     await start(tester);
     await type(tester, 'gaji 4500');
     final amount = tester.widget<Text>(find.text('+ RM 4,500.00'));
-    expect(amount.style?.color, moneyInColor);
+    expect(amount.style?.color, KiraColors.light.moneyIn);
   });
 
-  testWidgets('top strip: spent today and left this month; tap opens History', (tester) async {
+  testWidgets('header: spent today and left this month; Spent today opens History', (tester) async {
     final s = await start(tester);
     expect(find.text('Spent today'), findsNothing, reason: 'nothing recorded yet');
 
@@ -202,18 +206,21 @@ void main() {
       await s.restoreExpense(rec(40, 'transport', '$lastMonth-01'));
     });
     await tester.pumpAndSettle();
-    final strip = find.byKey(const ValueKey('today-strip'));
-    expect(find.descendant(of: strip, matching: find.text('Spent today')), findsOneWidget);
-    expect(find.descendant(of: strip, matching: find.text('RM 12.50')), findsOneWidget);
-    expect(find.descendant(of: strip, matching: find.text('Left in ${DateFormat('MMMM').format(now)}')), findsOneWidget);
-    expect(find.descendant(of: strip, matching: find.text('RM 87.50')), findsOneWidget);
+    final header = find.byKey(const ValueKey('record-header'));
+    final spent = find.byKey(const ValueKey('spent-today'));
+    expect(find.descendant(of: spent, matching: find.text('Spent today')), findsOneWidget);
+    expect(find.descendant(of: spent, matching: find.text('RM 12.50')), findsOneWidget);
+    expect(find.descendant(of: header, matching: find.text('Left in ${DateFormat('MMMM').format(now)}')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('left-amount')), matching: find.text('RM 87.50')), findsOneWidget);
+    expect(find.descendant(of: header, matching: find.text('+ 100.00')), findsOneWidget);
+    expect(find.descendant(of: header, matching: find.text('12.50')), findsOneWidget);
 
-    await tester.tap(strip);
+    await tester.tap(spent);
     await tester.pumpAndSettle();
     expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 1);
   });
 
-  testWidgets('top strip shows a negative month in red, and fits with large text', (tester) async {
+  testWidgets('header shows an overspent month in coral, and fits with large text', (tester) async {
     final s = await start(tester);
     tester.view.physicalSize = const Size(1080, 2400); // 360 dp wide
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
@@ -224,9 +231,11 @@ void main() {
         )));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    final left = tester.widget<Text>(find.descendant(
-        of: find.byKey(const ValueKey('today-strip')), matching: find.text('− RM 1,234.56')));
-    expect(left.style?.color, Theme.of(tester.element(find.byType(HomeScreen))).colorScheme.error);
+    final header = find.byKey(const ValueKey('record-header'));
+    final month = DateFormat('MMMM').format(DateTime.now());
+    expect(find.descendant(of: header, matching: find.text('Over budget in $month')), findsOneWidget);
+    final left = tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('left-amount')), matching: find.text('RM 1,234.56')));
+    expect((left.textSpan! as TextSpan).children!.first.style?.color, KiraColors.light.coral);
   });
 
   testWidgets('expenses tab: list, search, edit, delete and undo', (tester) async {
@@ -381,7 +390,7 @@ void main() {
     final cap = FakeCapture(connected: false, reconnectWorks: false, brand: 'HONOR');
     final s = await start(tester, capture: cap);
     expect(s.captureStalled, isTrue);
-    expect(find.text('Auto-capture on'), findsNothing);
+    expect(find.text('Reading payment notifications'), findsNothing);
     expect(find.text('Kira stopped receiving notifications'), findsOneWidget);
 
     await tester.tap(find.text('Kira stopped receiving notifications'));
@@ -402,7 +411,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Kira stopped receiving notifications'), findsNothing);
-    expect(find.text('Auto-capture on'), findsOneWidget);
+    expect(find.text('Reading payment notifications'), findsOneWidget);
   });
 
   testWidgets('settings: keep Kira running is always reachable', (tester) async {

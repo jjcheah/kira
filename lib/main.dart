@@ -4,6 +4,7 @@ import 'state/app_state.dart';
 import 'ui/app_scope.dart';
 import 'ui/expenses_screen.dart';
 import 'ui/home_screen.dart';
+import 'ui/kira_theme.dart';
 import 'ui/onboarding_screen.dart';
 import 'ui/settings_screen.dart';
 import 'ui/stats_screen.dart';
@@ -14,29 +15,9 @@ Future<void> main() async {
   runApp(KiraApp(state: state));
 }
 
-const _seed = Color(0xFF0D7A62);
-
 class KiraApp extends StatelessWidget {
   final AppState state;
   const KiraApp({super.key, required this.state});
-
-  ThemeData _theme(Brightness b) {
-    final scheme = ColorScheme.fromSeed(seedColor: _seed, brightness: b);
-    return ThemeData(
-      colorScheme: scheme,
-      useMaterial3: true,
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-        isDense: true,
-      ),
-      cardTheme: CardThemeData(
-        elevation: 0,
-        color: scheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        margin: EdgeInsets.zero,
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -45,8 +26,8 @@ class KiraApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Kira',
         debugShowCheckedModeBanner: false,
-        theme: _theme(Brightness.light),
-        darkTheme: _theme(Brightness.dark),
+        theme: kiraTheme(Brightness.light),
+        darkTheme: kiraTheme(Brightness.dark),
         home: const _Gate(),
       ),
     );

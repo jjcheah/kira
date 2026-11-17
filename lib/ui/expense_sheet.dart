@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../util.dart';
 import 'app_scope.dart';
+import 'kira_theme.dart';
 
 /// Bottom sheet to edit a saved record, or add one with every field by hand.
 Future<void> showExpenseSheet(BuildContext context, {Expense? existing}) => showModalBottomSheet(
@@ -129,7 +130,7 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
             controller: _amount,
             autofocus: e == null,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            style: TextStyle(color: isIn ? moneyInColor : null),
+            style: TextStyle(color: isIn ? KiraColors.of(context).moneyIn : null),
             decoration: InputDecoration(prefixText: isIn ? '+ RM ' : 'RM ', labelText: 'Amount', errorText: _error),
           ),
           const SizedBox(height: 12),

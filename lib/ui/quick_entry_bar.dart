@@ -3,8 +3,9 @@ import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import 'app_scope.dart';
+import 'kira_theme.dart';
 
-/// The text box at the top of the Record screen: type or speak an expense.
+/// The text box docked at the bottom of the Record screen: type or speak an expense.
 class QuickEntryBar extends StatefulWidget {
   const QuickEntryBar({super.key});
   @override
@@ -19,12 +20,7 @@ class _QuickEntryBarState extends State<QuickEntryBar> {
   bool _listening = false;
   int? _startedAt;
 
-  static const _examples = [
-    'nasi lemak 5',
-    'Grab 18 ke office tng',
-    'kopi 4.50, roti canai 2',
-    'gaji 4500',
-  ];
+  static const _examples = ['nasi lemak 5', 'Grab 18 ke office tng', 'kopi 4.50, roti canai 2', 'gaji 4500'];
 
   @override
   void dispose() {
@@ -67,9 +63,9 @@ class _QuickEntryBarState extends State<QuickEntryBar> {
           if (!mounted) return;
           setState(() => _listening = false);
           if (e.permanent) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text("Didn't catch that. Try again or type it.")),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text("Didn't catch that. Try again or type it.")));
           }
         },
       );
@@ -104,75 +100,105 @@ class _QuickEntryBarState extends State<QuickEntryBar> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
+    final k = KiraColors.of(context);
     final c = Theme.of(context).colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('What did you spend or earn?', style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _ctl,
-                    focusNode: _focus,
-                    textInputAction: TextInputAction.done,
-                    style: const TextStyle(fontSize: 18),
-                    decoration: InputDecoration(
-                      hintText: _listening ? 'Listening…' : 'nasi lemak 5',
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    // Examples help at the start; after a few records they only take space.
+    final showExamples = s.expenses.length < 5;
+    final pill = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(24),
+      borderSide: BorderSide(color: k.rule, width: 1.5),
+    );
+    return Material(
+      color: k.sheet,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: k.rule)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (showExamples) ...[
+                // One line that scrolls sideways, so the composer stays short.
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final ex in _examples)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ActionChip(
+                            label: Text(ex),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () {
+                              _startedAt = DateTime.now().millisecondsSinceEpoch;
+                              _ctl.text = ex;
+                              _submit();
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
+                  child: Text('Several at once? Separate with commas.', style: TextStyle(fontSize: 12, color: k.muted)),
+                ),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      label: 'What did you spend or earn?',
+                      child: TextField(
+                        controller: _ctl,
+                        focusNode: _focus,
+                        textInputAction: TextInputAction.done,
+                        style: const TextStyle(fontSize: 17),
+                        decoration: InputDecoration(
+                          hintText: _listening ? 'Listening…' : 'nasi lemak 5',
+                          isDense: true,
+                          filled: true,
+                          fillColor: k.sheet,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                          border: pill,
+                          enabledBorder: pill,
+                          focusedBorder: pill.copyWith(borderSide: BorderSide(color: c.primary, width: 2)),
+                        ),
+                        onChanged: (v) {
+                          if (v.isNotEmpty) _startedAt ??= DateTime.now().millisecondsSinceEpoch;
+                        },
+                        onSubmitted: (_) => _submit(),
+                      ),
                     ),
-                    onChanged: (v) {
-                      if (v.isNotEmpty) _startedAt ??= DateTime.now().millisecondsSinceEpoch;
-                    },
-                    onSubmitted: (_) => _submit(),
                   ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filledTonal(
-                  tooltip: _listening ? 'Stop listening' : 'Speak your expense',
-                  isSelected: _listening,
-                  onPressed: _toggleMic,
-                  icon: const Icon(Icons.mic_none),
-                  selectedIcon: const Icon(Icons.mic),
-                  style: IconButton.styleFrom(minimumSize: const Size(52, 52)),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: s.reading ? null : _submit,
-                  style: FilledButton.styleFrom(minimumSize: const Size(64, 52)),
-                  child: s.reading
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Text('Add'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final ex in _examples)
-                  ActionChip(
-                    label: Text(ex),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () {
-                      _startedAt = DateTime.now().millisecondsSinceEpoch;
-                      _ctl.text = ex;
-                      _submit();
-                    },
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: _listening ? 'Stop listening' : 'Speak your expense',
+                    isSelected: _listening,
+                    onPressed: _toggleMic,
+                    icon: const Icon(Icons.mic_none),
+                    selectedIcon: const Icon(Icons.mic),
+                    style: IconButton.styleFrom(
+                      fixedSize: const Size(48, 48),
+                      backgroundColor: _listening ? c.primary : c.secondaryContainer.withValues(alpha: 0.6),
+                      foregroundColor: _listening ? c.onPrimary : c.primary,
+                    ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Several at once? Separate with commas.',
-              style: TextStyle(fontSize: 12, color: c.onSurfaceVariant),
-            ),
-          ],
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: s.reading ? null : _submit,
+                    style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+                    child: s.reading
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Text('Add', style: TextStyle(fontSize: 16)),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
