@@ -356,11 +356,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Spent per month'), findsOneWidget);
-    expect(find.text('avg RM 45.90'), findsOneWidget);
+    expect(find.text('Average RM 45.90'), findsOneWidget);
     expect(find.byKey(ValueKey('stats-month-$lastMonth')), findsOneWidget);
     // This month is picked first; money in is not spending.
     expect(find.text('Food & drinks'), findsOneWidget);
-    expect(find.textContaining('vs avg'), findsNothing); // half a month is not compared with whole ones
+    expect(find.textContaining('usual'), findsNothing); // no usual amount for food yet
     expect(find.text('Salary'), findsNothing);
     // A screen reader reads the month and its total, not the bar's percentage.
     final semantics = tester.ensureSemantics();
@@ -372,8 +372,35 @@ void main() {
     await tester.tap(find.byKey(ValueKey('stats-month-$lastMonth')));
     await tester.pumpAndSettle();
     expect(find.text('Transport'), findsOneWidget);
-    expect(find.text('same as avg'), findsOneWidget);
+    expect(find.text('Same as usual'), findsOneWidget);
     expect(find.text('Food & drinks'), findsNothing);
+  });
+
+  testWidgets('stats: a year of months scrolls sideways and fits with large text', (tester) async {
+    final s = await start(tester);
+    tester.view.physicalSize = const Size(1080, 2400); // 360 dp wide
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final now = DateTime.now();
+    await tester.runAsync(() async {
+      for (var i = 0; i < 12; i++) {
+        await s.restoreExpense(Expense(
+            id: newId(), amount: 1000.0 + i * 37, item: 'Rent', category: 'bills', payment: 'duitnow',
+            date: '${monthKey(DateTime(now.year, now.month - i))}-01', createdAt: 1));
+      }
+    });
+    await tester.tap(find.text('Stats'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Show earlier months'), findsOneWidget);
+    await tester.tap(find.text('Show earlier months'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final first = monthKey(DateTime(now.year, now.month - 11));
+    expect(find.byKey(ValueKey('stats-month-$first')), findsOneWidget);
+    expect(find.byKey(ValueKey('stats-month-${monthKey(now)}')).hitTestable(), findsOneWidget,
+        reason: 'the bars start scrolled to this month');
+    expect(find.textContaining('over a usual month'), findsNothing, reason: 'this month is the lowest so far');
   });
 
   testWidgets('settings: capture log, muting an app, forgetting learned words', (tester) async {

@@ -5,8 +5,10 @@ import '../models.dart';
 import '../state/spending_stats.dart';
 import '../util.dart';
 import 'app_scope.dart';
+import 'kira_theme.dart';
 
 /// The Stats tab: how much was spent each month, and on what. Money out only.
+/// Category colours are used here and nowhere else.
 class StatsScreen extends StatefulWidget {
   const StatsScreen({super.key});
   @override
@@ -17,54 +19,57 @@ class _StatsScreenState extends State<StatsScreen> {
   int _months = 6;
   String? _selected;
 
-  static String _short(String key) {
-    final p = key.split('-').map(int.parse).toList();
-    return DateFormat('MMM yyyy').format(DateTime(p[0], p[1]));
-  }
-
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final c = Theme.of(context).colorScheme;
-    final t = Theme.of(context).textTheme;
+    final k = KiraColors.of(context);
     final current = monthKey(DateTime.now());
     final stats = spendingStats(s.expenses, current, months: _months);
     final selected = stats.months.contains(_selected) ? _selected! : current;
-    final small = t.bodySmall?.copyWith(color: c.onSurfaceVariant);
-    final figures = t.bodyMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
-    Widget body;
     if (stats.months.isEmpty) {
-      body = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Text(
-            'Nothing spent yet. Your spending per month will show here.',
-            textAlign: TextAlign.center,
-            style: small,
+      return Scaffold(
+        appBar: AppBar(title: const Text('Spending')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Text(
+              'Nothing spent yet. Your spending per month will show here.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 15, color: k.muted),
+            ),
           ),
         ),
       );
-    } else {
-      final maxOut = stats.byMonth.values.map((m) => m.moneyOut).fold<double>(0, (a, b) => a > b ? a : b);
-      final month = stats.byMonth[selected]!;
-      body = ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          Card(
+    }
+
+    final month = stats.byMonth[selected]!;
+    final isCurrent = selected == current;
+    // Bars and ticks share one scale, so a type's bar can be read against its usual amount.
+    var scale = 0.0;
+    for (final r in month.outByType.entries) {
+      final usual = stats.typeAverage[r.key] ?? 0;
+      scale = [scale, r.value, usual].reduce((a, b) => a > b ? a : b);
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Spending')),
+      body: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Full width so the average sits at the right; it wraps under the title with large text.
                   Wrap(
                     alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.end,
                     spacing: 12,
                     children: [
-                      Text('Spent per month', style: t.titleMedium),
-                      if (stats.average != null) Text('avg ${money(stats.average!)}', style: small),
+                      Text('Spent per month', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink)),
+                      if (stats.average != null)
+                        Text('Average ${money(stats.average!)}', style: TextStyle(fontSize: 13, color: k.muted)),
                     ],
                   ),
                   if (stats.hasEarlier)
@@ -72,177 +77,283 @@ class _StatsScreenState extends State<StatsScreen> {
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
                         onPressed: () => setState(() => _months += 6),
-                        icon: const Icon(Icons.expand_less, size: 18),
+                        icon: const Icon(Icons.history, size: 18),
                         label: const Text('Show earlier months'),
                       ),
                     ),
-                  const SizedBox(height: 8),
-                  for (final k in stats.months)
-                    _MonthRow(
-                      key: ValueKey('stats-month-$k'),
-                      label: k == current ? '${_short(k)} · so far' : _short(k),
-                      amount: stats.byMonth[k]!.moneyOut,
-                      share: maxOut == 0 ? 0 : stats.byMonth[k]!.moneyOut / maxOut,
-                      selected: k == selected,
-                      onTap: () => setState(() => _selected = k),
-                    ),
-                  if (stats.months.length > 1)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4, bottom: 8),
-                      child: Text('Tap a month to see what it went on.', style: small),
-                    ),
+                  const SizedBox(height: 14),
+                  _MonthBars(
+                    stats: stats,
+                    current: current,
+                    selected: selected,
+                    onPick: (m) => setState(() => _selected = m),
+                  ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${monthTitle(selected)}${selected == current ? ' so far' : ''}',
-                    style: t.titleSmall?.copyWith(color: c.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    money(month.moneyOut),
-                    style: t.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: k.sheet,
+                border: Border(top: BorderSide(color: k.rule)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '${monthTitle(selected)}${isCurrent ? ' so far' : ''}',
+                      style: TextStyle(fontSize: 15, color: k.muted),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (month.outByType.isEmpty) Text('Nothing spent this month.', style: small),
-                  for (final r in month.outByType.entries)
-                    _TypeRow(
-                      category: r.key,
-                      amount: r.value,
-                      // A type with no spending in the complete months averages zero.
-                      vs: typeNote(
-                        r.value,
-                        stats.average == null ? null : stats.typeAverage[r.key] ?? 0,
-                        current: selected == current,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(money(month.moneyOut), style: amountStyle(36, color: k.ink)),
+                    ),
+                    const SizedBox(height: 14),
+                    if (month.outByType.isEmpty)
+                      Text('Nothing spent this month.', style: TextStyle(fontSize: 15, color: k.muted)),
+                    for (final r in month.outByType.entries)
+                      _TypeRow(
+                        category: r.key,
+                        amount: r.value,
+                        // A type with no spending in the complete months averages zero.
+                        usual: stats.average == null ? null : stats.typeAverage[r.key] ?? 0,
+                        scale: scale,
+                        current: isCurrent,
                       ),
-                      figures: figures,
-                      small: small,
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ],
-      );
-    }
-
-    return Scaffold(appBar: AppBar(title: const Text('Spending')), body: body);
-  }
-}
-
-/// One month: name and total on top, a bar under it, so large text never squeezes the bar.
-class _MonthRow extends StatelessWidget {
-  final String label;
-  final double amount;
-  final double share;
-  final bool selected;
-  final VoidCallback onTap;
-  const _MonthRow({
-    super.key,
-    required this.label,
-    required this.amount,
-    required this.share,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    final t = Theme.of(context).textTheme;
-    final style = (selected ? t.bodyMedium?.copyWith(fontWeight: FontWeight.w600) : t.bodyMedium)
-        ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          margin: const EdgeInsets.only(bottom: 4),
-          decoration: BoxDecoration(
-            color: selected ? c.secondaryContainer : null,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: Text(label, style: style)),
-                  Text(money(amount), style: style),
-                ],
-              ),
-              const SizedBox(height: 4),
-              // The bar is only a picture of the total; a screen reader reads the total.
-              ExcludeSemantics(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: amount == 0 ? 0 : share.clamp(0.02, 1.0),
-                    minHeight: 10,
-                    color: selected ? c.primary : c.primary.withValues(alpha: 0.55),
-                    backgroundColor: c.surfaceContainerHighest,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
 }
 
-/// One spending type in the chosen month, with how it compares to the average month.
+/// Spending per month as upright bars on one baseline, with the average as a dashed line.
+/// Up to six months share the width; more scroll sideways, starting at this month.
+class _MonthBars extends StatelessWidget {
+  final SpendingStats stats;
+  final String current;
+  final String selected;
+  final ValueChanged<String> onPick;
+  const _MonthBars({required this.stats, required this.current, required this.selected, required this.onPick});
+
+  static const _height = 140.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = KiraColors.of(context);
+    final primary = Theme.of(context).colorScheme.primary;
+    final top = stats.byMonth.values.map((m) => m.moneyOut).fold<double>(0, (a, b) => a > b ? a : b);
+    final avg = stats.average;
+
+    Widget column(int i, String key) {
+      final amount = stats.byMonth[key]!.moneyOut;
+      final isSel = key == selected;
+      final isCur = key == current;
+      final date = parseIso('$key-01');
+      final h = amount < 0.005 || top < 0.005 ? 0.0 : (_height * amount / top).clamp(4.0, _height);
+      // The year goes under January and the first month, so a long run of months stays clear.
+      final sub = isCur ? 'so far' : (date.month == 1 || i == 0 ? '${date.year}' : '');
+      return Semantics(
+        key: ValueKey('stats-month-$key'),
+        label: '${monthTitle(key)}${isCur ? ' so far' : ''}, ${money(amount)}',
+        selected: isSel,
+        button: true,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: () => onPick(key),
+          borderRadius: BorderRadius.circular(12),
+          child: Column(
+            children: [
+              SizedBox(
+                height: _height,
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Container(
+                    width: 28,
+                    height: h,
+                    decoration: BoxDecoration(
+                      color: isSel ? primary : k.barIdle,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Column(
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        DateFormat('MMM').format(date),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
+                          color: isSel ? k.ink : k.muted,
+                        ),
+                      ),
+                    ),
+                    if (sub.isNotEmpty)
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(sub, style: TextStyle(fontSize: 11, color: k.muted)),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final keys = stats.months;
+    final dashed = avg == null || top < 0.005
+        ? null
+        : Positioned(
+            left: 0,
+            right: 0,
+            top: _height - _height * (avg / top).clamp(0.0, 1.0),
+            child: ExcludeSemantics(child: CustomPaint(size: const Size(double.infinity, 1.5), painter: _Dashes(k.muted))),
+          );
+
+    if (keys.length <= 6) {
+      return Stack(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, key) in keys.indexed) Expanded(child: column(i, key)),
+              // Keep bars the same width when there are fewer than six months.
+              for (var i = keys.length; i < 6; i++) const Expanded(child: SizedBox()),
+            ],
+          ),
+          ?dashed,
+        ],
+      );
+    }
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      reverse: true, // start at this month
+      child: Stack(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [for (final (i, key) in keys.indexed) SizedBox(width: 56, child: column(i, key))],
+          ),
+          ?dashed,
+        ],
+      ),
+    );
+  }
+}
+
+class _Dashes extends CustomPainter {
+  final Color color;
+  _Dashes(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = size.height;
+    for (var x = 0.0; x < size.width; x += 8) {
+      canvas.drawLine(Offset(x, 0), Offset((x + 4).clamp(0, size.width), 0), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Dashes old) => old.color != color;
+}
+
+/// One spending type in the chosen month: its share as a bar in the type's colour, a tick at
+/// its usual amount, and a note on how it compares.
 class _TypeRow extends StatelessWidget {
   final String category;
   final double amount;
-  final String? vs;
-  final TextStyle? figures;
-  final TextStyle? small;
+  final double? usual;
+  final double scale;
+  final bool current;
   const _TypeRow({
     required this.category,
     required this.amount,
-    required this.vs,
-    required this.figures,
-    required this.small,
+    required this.usual,
+    required this.scale,
+    required this.current,
   });
 
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
+    final k = KiraColors.of(context);
     final cat = categoryOf(category);
+    final note = typeNote(amount, usual, current: current);
+    double share(double v) => scale < 0.005 ? 0 : (v / scale).clamp(0.0, 1.0);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(cat.icon, size: 20, color: cat.color),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(cat.label, style: Theme.of(context).textTheme.bodyMedium),
-                if (vs != null)
-                  Text(vs!, style: small?.copyWith(color: vs!.startsWith('▲') ? c.error : null)),
-              ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Text(cat.label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: k.ink)),
+              ),
+              const SizedBox(width: 12),
+              Text(plainMoney(money(amount)), style: amountStyle(18, color: k.ink)),
+            ],
+          ),
+          const SizedBox(height: 5),
+          ExcludeSemantics(
+            child: SizedBox(
+              height: 12,
+              child: LayoutBuilder(
+                builder: (context, box) => Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 3,
+                      child: Container(
+                        height: 6,
+                        decoration: BoxDecoration(color: k.tile, borderRadius: BorderRadius.circular(3)),
+                      ),
+                    ),
+                    Positioned(
+                      left: 0,
+                      top: 3,
+                      child: Container(
+                        width: box.maxWidth * share(amount),
+                        height: 6,
+                        decoration: BoxDecoration(color: cat.color, borderRadius: BorderRadius.circular(3)),
+                      ),
+                    ),
+                    if ((usual ?? 0) > 0.005)
+                      Positioned(
+                        left: (box.maxWidth * share(usual!) - 1).clamp(0.0, box.maxWidth - 2),
+                        top: 0,
+                        child: Container(width: 2, height: 12, color: k.ink),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
-          const SizedBox(width: 8),
-          Text(money(amount), style: figures),
+          if (note != null) ...[
+            const SizedBox(height: 5),
+            Text(note.text, style: TextStyle(fontSize: 12.5, color: note.more ? k.cili : k.muted)),
+          ],
         ],
       ),
     );

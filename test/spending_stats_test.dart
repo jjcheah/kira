@@ -67,19 +67,18 @@ void main() {
     expect(s.months, isEmpty);
   });
 
-  test('vs average text', () {
-    expect(vsAverage(480, 420), '▲ RM 60.00 vs avg');
-    expect(vsAverage(290, 310), '▼ RM 20.00 vs avg');
-    expect(vsAverage(310.001, 310), 'same as avg');
-    expect(vsAverage(10, null), isNull);
+  test('a type in this month shows its usual amount, not a misleading half-month difference', () {
+    expect(typeNote(44.60, 446, current: true), (text: 'Usually RM 446.00 a month', more: false));
+    expect(typeNote(500, 446, current: true), (text: 'Already RM 54.00 over a usual month', more: true));
+    expect(typeNote(12.50, 0, current: true), isNull); // nothing to compare with
+    expect(typeNote(10, null, current: true), isNull);
   });
 
-  test('a type in this month shows its usual amount, not a misleading half-month difference', () {
-    expect(typeNote(44.60, 446, current: true), 'avg RM 446.00 a month');
-    expect(typeNote(12.50, 0, current: true), isNull); // nothing to compare with
-    expect(typeNote(480, 420, current: false), '▲ RM 60.00 vs avg');
-    expect(typeNote(10, 0, current: false), '▲ RM 10.00 vs avg');
+  test('a past month says how a type compares with usual', () {
+    expect(typeNote(480, 420, current: false), (text: 'RM 60.00 more than usual', more: true));
+    expect(typeNote(290, 310, current: false), (text: 'RM 20.00 less than usual', more: false));
+    expect(typeNote(310.001, 310, current: false), (text: 'Same as usual', more: false));
+    expect(typeNote(10, 0, current: false), (text: 'RM 10.00 more than usual', more: true));
     expect(typeNote(10, null, current: false), isNull);
-    expect(typeNote(10, null, current: true), isNull);
   });
 }

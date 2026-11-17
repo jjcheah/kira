@@ -62,18 +62,19 @@ SpendingStats spendingStats(List<Expense> all, String currentMonth, {int months 
   );
 }
 
-/// "▲ RM 60.00 vs avg", "▼ RM 20.00 vs avg", "same as avg", or null with no average.
-String? vsAverage(double amount, double? average) {
-  if (average == null) return null;
-  final d = amount - average;
-  if (d.abs() < 0.005) return 'same as avg';
-  return '${d > 0 ? '▲' : '▼'} ${money(d.abs())} vs avg';
-}
-
-/// The note under a type in the chosen month. A month in progress is not compared with whole
-/// months (it would always look lower); it shows the type's usual amount instead.
-String? typeNote(double amount, double? typeAverage, {required bool current}) {
+/// The note under a type in the chosen month, and whether it is more than usual (shown in cili).
+///
+/// A month in progress is not compared with whole months (it would always look lower): it shows
+/// the usual amount, until the type has already gone over it.
+({String text, bool more})? typeNote(double amount, double? typeAverage, {required bool current}) {
   if (typeAverage == null) return null;
-  if (current) return typeAverage < 0.005 ? null : 'avg ${money(typeAverage)} a month';
-  return vsAverage(amount, typeAverage);
+  final d = amount - typeAverage;
+  if (current) {
+    if (typeAverage < 0.005) return null; // nothing usual to compare with yet
+    if (d > 0.005) return (text: 'Already ${money(d)} over a usual month', more: true);
+    return (text: 'Usually ${money(typeAverage)} a month', more: false);
+  }
+  if (d.abs() < 0.005) return (text: 'Same as usual', more: false);
+  if (d > 0) return (text: '${money(d)} more than usual', more: true);
+  return (text: '${money(-d)} less than usual', more: false);
 }
