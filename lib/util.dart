@@ -38,3 +38,17 @@ String newId() =>
 
 String capitalize(String s) =>
     s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
+final _whole = NumberFormat('#,##0', 'en_MY');
+
+/// A forecast figure: the size of [v], to the nearest RM 10, no cents ("RM 3,640").
+String aboutMoney(double v) => 'RM ${_whole.format((v.abs() / 10).round() * 10)}';
+
+/// A rough amount: the size of [v] in whole ringgit ("RM 28").
+String roughMoney(double v) => 'RM ${_whole.format(v.abs().round())}';
+
+/// 1st, 2nd, 3rd, 4th ... 11th, 12th, 13th ... 21st.
+String ordinalDay(int d) {
+  if (d % 100 >= 11 && d % 100 <= 13) return '${d}th';
+  return switch (d % 10) { 1 => '${d}st', 2 => '${d}nd', 3 => '${d}rd', _ => '${d}th' };
+}
