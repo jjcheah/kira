@@ -56,6 +56,9 @@ class RootShell extends StatefulWidget {
 class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   int _tab = 0;
 
+  /// Changed to open Stats afresh on this month, from the Record tab's forecast line.
+  int _statsKey = 0;
+
   @override
   void initState() {
     super.initState();
@@ -87,9 +90,15 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
       body: IndexedStack(
         index: _tab,
         children: [
-          HomeScreen(onOpenHistory: () => setState(() => _tab = 1)),
+          HomeScreen(
+            onOpenHistory: () => setState(() => _tab = 1),
+            onOpenForecast: () => setState(() {
+              _tab = 2;
+              _statsKey++;
+            }),
+          ),
           const ExpensesScreen(),
-          const StatsScreen(),
+          StatsScreen(key: ValueKey(_statsKey)),
           const SettingsScreen(),
         ],
       ),

@@ -13,7 +13,10 @@ import 'record_header.dart';
 class HomeScreen extends StatelessWidget {
   /// Opens the History tab; the top strip calls it.
   final VoidCallback? onOpenHistory;
-  const HomeScreen({super.key, this.onOpenHistory});
+
+  /// Opens the Stats tab on this month; the forecast line calls it.
+  final VoidCallback? onOpenForecast;
+  const HomeScreen({super.key, this.onOpenHistory, this.onOpenForecast});
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +53,11 @@ class HomeScreen extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.only(bottom: 16),
                 children: [
-                  RecordHeader(key: const ValueKey('record-header'), onOpenHistory: onOpenHistory),
+                  RecordHeader(
+                    key: const ValueKey('record-header'),
+                    onOpenHistory: onOpenHistory,
+                    onOpenForecast: onOpenForecast,
+                  ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                     child: Column(

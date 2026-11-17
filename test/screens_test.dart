@@ -22,6 +22,11 @@ void main() {
 
   final today = isoDay(DateTime.now());
 
+  String byMonthEnd() {
+    final now = DateTime.now();
+    return 'By ${DateTime(now.year, now.month + 1, 0).day} ${DateFormat('MMM').format(now)}';
+  }
+
   Future<AppState> start(WidgetTester tester, {FakeCapture? capture, Map<String, Object>? prefs}) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
@@ -240,6 +245,78 @@ void main() {
     expect((left.textSpan! as TextSpan).children!.first.style?.color, KiraColors.light.coral);
   });
 
+  Future<void> seedHeader(WidgetTester tester, AppState s, List<(double, String, String, Direction)> today_) async {
+    final now = DateTime.now();
+    final lastMonth = monthKey(DateTime(now.year, now.month - 1));
+    var n = 0;
+    await tester.runAsync(() async {
+      await s.restoreExpense(Expense(
+          id: newId(), amount: 30, item: 'lunch', category: 'food', payment: 'cash', date: '$lastMonth-05', createdAt: n++));
+      for (final (amount, item, category, dir) in today_) {
+        await s.restoreExpense(Expense(
+            id: newId(), amount: amount, item: item, category: category, payment: 'cash', date: today, createdAt: n++, direction: dir));
+      }
+    });
+    await tester.pumpAndSettle();
+  }
+
+  String forecastText(WidgetTester tester) =>
+      tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('forecast-line')), matching: find.byType(Text)).first)
+          .textSpan!.toPlainText();
+
+  testWidgets('header: the month-end forecast line opens Stats on this month', (tester) async {
+    final s = await start(tester);
+    await seedHeader(tester, s, [(5000, 'Gaji', 'salary', Direction.moneyIn)]);
+    final line = forecastText(tester);
+    expect(line, startsWith('${byMonthEnd()}: about RM '));
+    expect(line, endsWith(' left'));
+
+    final now = DateTime.now();
+    final lastMonth = monthKey(DateTime(now.year, now.month - 1));
+    await tester.tap(find.text('Stats'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('stats-month-$lastMonth')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('stats-likely')), findsNothing, reason: 'last month is picked');
+    await tester.tap(find.text('Record'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('forecast-line')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 2);
+    expect(find.byKey(const ValueKey('stats-likely')), findsOneWidget, reason: 'this month again');
+  });
+
+  testWidgets('header: a short month is shown in coral, and wraps with large text', (tester) async {
+    final s = await start(tester);
+    tester.view.physicalSize = const Size(1080, 2400); // 360 dp wide
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await seedHeader(tester, s, [
+      (10, 'Gaji', 'salary', Direction.moneyIn),
+      (500, 'shoes', 'shopping', Direction.moneyOut),
+    ]);
+    expect(tester.takeException(), isNull);
+    expect(forecastText(tester), endsWith(' short'));
+    final rich = tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('forecast-line')), matching: find.byType(Text)).first);
+    final short = (rich.textSpan! as TextSpan).children!.whereType<TextSpan>().last;
+    expect(short.text, endsWith(' short'));
+    expect(short.style?.color, KiraColors.light.coral);
+  });
+
+  testWidgets('header: no forecast line while learning', (tester) async {
+    final s = await start(tester);
+    await tester.runAsync(() => s.restoreExpense(Expense(
+        id: newId(), amount: 12.50, item: 'teh', category: 'food', payment: 'cash', date: today, createdAt: 1)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('forecast-line')), findsNothing);
+  });
+
+  testWidgets('header: with no money in, the line says what will be spent', (tester) async {
+    final s = await start(tester);
+    await seedHeader(tester, s, []);
+    expect(forecastText(tester), contains(': likely to spend about RM '));
+  });
+
   testWidgets('expenses tab: list, search, edit, delete and undo', (tester) async {
     final s = await start(tester);
     await tester.runAsync(() async {
@@ -425,11 +502,6 @@ void main() {
       await s.restoreExpense(rec(200, 'lunch', 'food', '${monthKey(DateTime(now.year, now.month - 1))}-10'));
       await s.restoreExpense(rec(12.50, 'teh', 'food', today));
     });
-  }
-
-  String byMonthEnd() {
-    final now = DateTime.now();
-    return 'By ${DateTime(now.year, now.month + 1, 0).day} ${DateFormat('MMM').format(now)}';
   }
 
   testWidgets('stats: coming up lists repeating payments, salary and the daily pace', (tester) async {

@@ -3,16 +3,19 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../state/forecast.dart';
 import '../state/month_totals.dart';
 import '../util.dart';
 import 'app_scope.dart';
 import 'kira_theme.dart';
 
 /// Top of the Record tab, on Kira teal: this month's In / Out / Left as bars, what is left in
-/// large figures, and what was spent today (tap to open History).
+/// large figures, where the month is likely to end (tap to open Stats), and what was spent today
+/// (tap to open History).
 class RecordHeader extends StatelessWidget {
   final VoidCallback? onOpenHistory;
-  const RecordHeader({super.key, this.onOpenHistory});
+  final VoidCallback? onOpenForecast;
+  const RecordHeader({super.key, this.onOpenHistory, this.onOpenForecast});
 
   @override
   Widget build(BuildContext context) {
@@ -23,6 +26,7 @@ class RecordHeader extends StatelessWidget {
     final totals = monthTotals(s.expensesIn(monthKey(now)));
     final spentToday = monthTotals(s.expenses.where((e) => e.date == isoDay(now))).moneyOut;
     final over = totals.left <= -0.005;
+    final f = forecast(s.expenses, now);
     const white = Colors.white;
     final soft = white.withValues(alpha: 0.82);
 
@@ -77,6 +81,45 @@ class RecordHeader extends StatelessWidget {
                 ],
               ),
             ),
+            if (!f.learning)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: white.withValues(alpha: 0.2))),
+                ),
+                child: InkWell(
+                  key: const ValueKey('forecast-line'),
+                  onTap: onOpenForecast,
+                  child: Semantics(
+                    hint: 'Opens Stats',
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 13, 14, 13),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text.rich(
+                              TextSpan(children: [
+                                TextSpan(text: 'By ${f.lastDay} ${DateFormat('MMM').format(now)}: '),
+                                if (!f.hasMoneyIn)
+                                  TextSpan(text: 'likely to spend about ${aboutMoney(f.expectedOut)}')
+                                else if (f.left <= -0.005)
+                                  TextSpan(
+                                    text: 'about ${aboutMoney(f.left)} short',
+                                    style: TextStyle(color: k.coral, fontWeight: FontWeight.w600),
+                                  )
+                                else
+                                  TextSpan(text: 'about ${aboutMoney(f.left)} left'),
+                              ]),
+                              style: const TextStyle(fontSize: 15, color: white),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.chevron_right, color: white, size: 22),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (s.expenses.isNotEmpty)
               DecoratedBox(
                 decoration: BoxDecoration(
