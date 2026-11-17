@@ -89,12 +89,13 @@ class RecordHeader extends StatelessWidget {
                     hint: 'Opens History',
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(20, 13, 14, 13),
-                      child: Row(
+                      child: LayoutBuilder(builder: (context, box) => Row(
                         children: [
                           const Expanded(
                             child: Text('Spent today', style: TextStyle(fontSize: 15, color: white)),
                           ),
-                          Flexible(
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: box.maxWidth * 0.5),
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerRight,
@@ -104,7 +105,7 @@ class RecordHeader extends StatelessWidget {
                           const SizedBox(width: 4),
                           const Icon(Icons.chevron_right, color: white, size: 22),
                         ],
-                      ),
+                      )),
                     ),
                   ),
                 ),

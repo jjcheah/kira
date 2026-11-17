@@ -199,7 +199,7 @@ class _ConfirmCardState extends State<ConfirmCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
+                LayoutBuilder(builder: (context, box) => Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
@@ -209,11 +209,13 @@ class _ConfirmCardState extends State<ConfirmCard> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Flexible(
+                    // At most about half the slip, so the name always shows.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: box.maxWidth * 0.55),
                       child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: amount),
                     ),
                   ],
-                ),
+                )),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 6,
