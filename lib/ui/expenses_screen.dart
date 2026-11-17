@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../models.dart';
+import '../state/month_totals.dart';
 import '../util.dart';
 import 'app_scope.dart';
 import 'expense_sheet.dart';
-import 'month_summary.dart';
 import 'kira_theme.dart';
 
-/// The History tab: every saved record (money in and out) for a month, grouped by day.
+/// The History tab: the month's In, Out and Left, then every saved record as a ledger,
+/// grouped by day. Amounts here leave out "RM".
 class ExpensesScreen extends StatefulWidget {
   const ExpensesScreen({super.key});
   @override
@@ -21,10 +23,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final c = Theme.of(context).colorScheme;
-    final t = Theme.of(context).textTheme;
+    final k = KiraColors.of(context);
     final q = _query.toLowerCase();
-    final list = s.expensesIn(s.month).where((e) {
+    final all = s.expensesIn(s.month);
+    final list = all.where((e) {
       if (q.isEmpty) return true;
       return e.item.toLowerCase().contains(q) ||
           categoryOf(e.category).label.toLowerCase().contains(q) ||
@@ -36,9 +38,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     for (final e in list) {
       groups.putIfAbsent(e.date, () => []).add(e);
     }
+    final atLatest = s.month.compareTo(monthKey(DateTime.now())) >= 0;
 
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: 4,
         title: _searching
             ? TextField(
                 autofocus: true,
@@ -56,7 +60,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   Flexible(child: Text(monthTitle(s.month), overflow: TextOverflow.ellipsis)),
                   IconButton(
                     tooltip: 'Next month',
-                    onPressed: () => s.shiftMonth(1),
+                    onPressed: atLatest ? null : () => s.shiftMonth(1),
                     icon: const Icon(Icons.chevron_right),
                   ),
                 ],
@@ -70,83 +74,175 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               _query = '';
             }),
           ),
-          IconButton(
-            tooltip: 'Add record',
-            icon: const Icon(Icons.add),
-            onPressed: () => showExpenseSheet(context),
-          ),
+          IconButton(tooltip: 'Add record', icon: const Icon(Icons.add), onPressed: () => showExpenseSheet(context)),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!_searching) ...[
-            MonthSummary(month: s.month),
-            const SizedBox(height: 16),
-          ],
-          if (list.isEmpty)
+          if (!_searching)
             Padding(
-              padding: const EdgeInsets.all(32),
-              child: Text(
-                _query.isEmpty
-                    ? 'Nothing recorded for ${monthTitle(s.month)}.'
-                    : 'No records match "$_query".',
-                textAlign: TextAlign.center,
-                style: t.bodyMedium?.copyWith(color: c.onSurfaceVariant),
-              ),
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 18),
+              child: _Totals(totals: monthTotals(all)),
             ),
-          for (final g in groups.entries) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
-              child: Row(
+          Expanded(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: k.sheet,
+                border: Border(top: BorderSide(color: k.rule)),
+              ),
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 32),
                 children: [
-                  Text(dayTitle(g.key).toUpperCase(),
-                      style: t.labelSmall?.copyWith(color: c.onSurfaceVariant, letterSpacing: 0.6)),
-                  const Spacer(),
-                  Text(_dayLine(g.value), style: t.labelSmall?.copyWith(color: c.onSurfaceVariant)),
+                  if (list.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Text(
+                        _query.isEmpty ? 'Nothing recorded for ${monthTitle(s.month)}.' : 'No records match "$_query".',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 15, color: k.muted),
+                      ),
+                    ),
+                  for (final g in groups.entries) ...[
+                    _DayHeading(date: g.key, records: g.value),
+                    for (final (i, e) in g.value.indexed) ...[
+                      if (i > 0) Divider(height: 1, indent: 74, color: k.rule.withValues(alpha: 0.6)),
+                      _LedgerRow(e),
+                    ],
+                  ],
                 ],
               ),
             ),
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  for (final e in g.value) _ExpenseTile(e),
-                ],
-              ),
-            ),
-          ],
+          ),
         ],
       ),
     );
   }
 }
 
-/// The day's spending and, when there was any, the money that came in.
-String _dayLine(List<Expense> day) {
-  var out = 0.0, inn = 0.0;
-  for (final e in day) {
-    e.direction == Direction.moneyIn ? inn += e.amount : out += e.amount;
+/// In, Out and Left side by side, each under a short rule in its bar colour.
+class _Totals extends StatelessWidget {
+  final MonthTotals totals;
+  const _Totals({required this.totals});
+
+  @override
+  Widget build(BuildContext context) {
+    final k = KiraColors.of(context);
+    final over = totals.left <= -0.005;
+    Widget column(String label, String value, Color rule, Color color) => Expanded(
+      child: Container(
+        padding: const EdgeInsets.only(top: 8),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: rule, width: 4)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: TextStyle(fontSize: 13, color: k.muted)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value, maxLines: 1, style: amountStyle(23, color: color)),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        column('In', '+ ${plainMoney(money(totals.moneyIn))}', k.mint, k.moneyIn),
+        const SizedBox(width: 12),
+        column('Out', plainMoney(money(totals.moneyOut)), k.ink, k.ink),
+        const SizedBox(width: 12),
+        column(
+          over ? 'Over' : 'Left',
+          over
+              ? '− ${plainMoney(money(-totals.left))}'
+              : plainMoney(money(totals.left.abs() < 0.005 ? 0 : totals.left)),
+          k.kunyit,
+          over ? k.cili : k.ink,
+        ),
+      ],
+    );
   }
-  return [
-    if (out > 0 || inn == 0) money(out),
-    if (inn > 0) '+ ${money(inn)} in',
-  ].join(' · ');
 }
 
-class _ExpenseTile extends StatelessWidget {
+/// "Today, Tue 17 Nov", "Yesterday, Mon 16 Nov" or "Sat 14 Nov".
+String dayHeading(String iso, [DateTime? now]) {
+  final full = DateFormat('EEE d MMM').format(parseIso(iso));
+  final near = dayTitle(iso, now);
+  return near == 'Today' || near == 'Yesterday' ? '$near, $full' : full;
+}
+
+/// The day, and what went out (and came in) that day. Wraps under itself on narrow phones.
+class _DayHeading extends StatelessWidget {
+  final String date;
+  final List<Expense> records;
+  const _DayHeading({required this.date, required this.records});
+
+  @override
+  Widget build(BuildContext context) {
+    final k = KiraColors.of(context);
+    var out = 0.0, inn = 0.0;
+    for (final e in records) {
+      e.direction == Direction.moneyIn ? inn += e.amount : out += e.amount;
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+      decoration: BoxDecoration(
+        color: k.paper,
+        border: Border(bottom: BorderSide(color: k.rule.withValues(alpha: 0.6))),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.end,
+        spacing: 12,
+        children: [
+          Text(
+            dayHeading(date),
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (inn > 0) ...[
+                  Text(
+                    '+ ${plainMoney(money(inn))}',
+                    style: amountStyle(16, color: k.moneyIn, weight: FontWeight.w600),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                if (out > 0 || inn == 0)
+                  Text(
+                    plainMoney(money(out)),
+                    style: amountStyle(16, color: k.muted, weight: FontWeight.w600),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One saved record: a neutral category tile, what and how it was paid (a bolt when Kira
+/// read it from a notification), the amount without "RM". Tap to edit, swipe to delete.
+class _LedgerRow extends StatelessWidget {
   final Expense e;
-  const _ExpenseTile(this.e);
+  const _LedgerRow(this.e);
 
   @override
   Widget build(BuildContext context) {
     final cat = categoryOf(e.category);
     final c = Theme.of(context).colorScheme;
-    final sub = [
-      cat.label,
-      paymentLabel(e.payment),
-      if (e.source == Source.notification && e.app != null) 'auto from ${e.app}',
-    ].join(' · ');
+    final k = KiraColors.of(context);
+    final isIn = e.direction == Direction.moneyIn;
+    final auto = e.source == Source.notification;
+    final amount = '${isIn ? '+ ' : ''}${plainMoney(money(e.amount))}';
     return Dismissible(
       key: ValueKey(e.id),
       direction: DismissDirection.endToStart,
@@ -160,28 +256,81 @@ class _ExpenseTile extends StatelessWidget {
         final s = AppScope.read(context);
         final messenger = ScaffoldMessenger.of(context);
         s.deleteExpense(e);
-        messenger.showSnackBar(SnackBar(
-          content: Text('Deleted ${e.item}'),
-          action: SnackBarAction(label: 'Undo', onPressed: () => s.restoreExpense(e)),
-        ));
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Deleted ${e.item}'),
+            action: SnackBarAction(label: 'Undo', onPressed: () => s.restoreExpense(e)),
+          ),
+        );
       },
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: cat.color.withValues(alpha: 0.15),
-          foregroundColor: cat.color,
-          child: Icon(cat.icon, size: 20),
-        ),
-        title: Text(e.item, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: Text(
-          e.direction == Direction.moneyIn ? '+ ${money(e.amount)}' : money(e.amount),
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            color: e.direction == Direction.moneyIn ? KiraColors.of(context).moneyIn : null,
-            fontFeatures: const [FontFeature.tabularFigures()],
+      child: Semantics(
+        label:
+            '${e.item}, ${cat.label}, ${paymentLabel(e.payment)}${auto ? ', read from ${e.app ?? 'a notification'}' : ''}, '
+            '${isIn ? 'in ' : ''}${money(e.amount)}',
+        excludeSemantics: true,
+        button: true,
+        child: InkWell(
+          onTap: () => showExpenseSheet(context, existing: e),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 62),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              child: LayoutBuilder(
+                builder: (context, box) => Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: isIn ? k.tileIn : k.tile,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(cat.icon, size: 20, color: isIn ? k.moneyIn : k.tileIcon),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            e.item,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: k.ink),
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  paymentLabel(e.payment),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 13, color: k.muted),
+                                ),
+                              ),
+                              if (auto) ...[const SizedBox(width: 5), Icon(Icons.bolt, size: 14, color: k.muted)],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // Never more than about half the row, so the name always shows.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: box.maxWidth * 0.45),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(amount, maxLines: 1, style: amountStyle(20, color: isIn ? k.moneyIn : k.ink)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
-        onTap: () => showExpenseSheet(context, existing: e),
       ),
     );
   }

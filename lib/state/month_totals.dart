@@ -54,11 +54,3 @@ MonthTotals monthTotals(Iterable<Expense> list) {
     inByType: sorted(inBy),
   );
 }
-
-/// "Spent RM 210.00 less than October", or null when the month before has no spending.
-String? spendingComparison(MonthTotals now, MonthTotals previous, String prevName) {
-  if (previous.outCount == 0) return null;
-  final d = now.moneyOut - previous.moneyOut;
-  if (d.abs() < 0.005) return 'Spent the same as $prevName';
-  return 'Spent ${money(d.abs())} ${d < 0 ? 'less' : 'more'} than $prevName';
-}

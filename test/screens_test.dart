@@ -254,7 +254,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Kopi'), findsOneWidget);
     expect(find.text('Petrol'), findsOneWidget);
-    expect(find.text('RM 54.50'), findsWidgets);
+    expect(find.text('54.50'), findsWidgets, reason: 'History amounts leave out RM');
 
     // Search
     await tester.tap(find.byTooltip('Search'));
@@ -274,7 +274,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
     expect(s.expenses.firstWhere((e) => e.id == 'a').amount, 6);
-    expect(find.text('RM 6.00'), findsWidgets);
+    expect(find.text('6.00'), findsOneWidget);
 
     // Swipe to delete, then undo
     await tester.drag(find.text('Petrol'), const Offset(-600, 0));
@@ -285,6 +285,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(s.expenses, hasLength(2));
     expect(find.text('Petrol'), findsOneWidget);
+  });
+
+  testWidgets('history: totals, day headings, and large text on a narrow phone', (tester) async {
+    final s = await start(tester);
+    tester.view.physicalSize = const Size(1080, 2400); // 360 dp wide
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.runAsync(() async {
+      await s.restoreExpense(Expense(
+          id: 'a', amount: 1234.56, item: 'Laptop repair at the shop downstairs', category: 'shopping',
+          payment: 'card', date: today, createdAt: 1));
+      await s.restoreExpense(Expense(
+          id: 'b', amount: 2500, item: 'Salary', category: 'salary', payment: 'duitnow', date: today, createdAt: 2,
+          direction: Direction.moneyIn));
+    });
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Today, '), findsOneWidget);
+    expect(find.text('+ 2,500.00'), findsWidgets);
+    expect(find.text('1,265.44'), findsOneWidget, reason: 'left this month, without RM');
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.chevron_right)).onPressed, isNull,
+        reason: 'no months after this one');
   });
 
   testWidgets('add an expense by hand checks the amount', (tester) async {

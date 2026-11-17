@@ -40,18 +40,6 @@ void main() {
     expect(m.outByType.keys, ['transport', 'food']);
   });
 
-  test('comparison with the month before', () {
-    expect(spendingComparison(t, monthTotals([]), 'October'), isNull);
-    expect(spendingComparison(t, monthTotals([rec(252.5, 'food', Direction.moneyOut)]), 'October'),
-        'Spent RM 210.00 less than October');
-    expect(spendingComparison(t, monthTotals([rec(2.5, 'food', Direction.moneyOut)]), 'October'),
-        'Spent RM 40.00 more than October');
-    expect(spendingComparison(t, monthTotals([rec(42.5, 'food', Direction.moneyOut)]), 'October'),
-        'Spent the same as October');
-    // A month before with only money in has no spending to compare with.
-    expect(spendingComparison(t, monthTotals([rec(4500, 'salary', Direction.moneyIn)]), 'October'), isNull);
-  });
-
   test('left reads like the out line when it is negative', () {
     expect(leftText(-100), '− RM 100.00');
     expect(leftText(4493.4), 'RM 4,493.40');
