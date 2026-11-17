@@ -410,6 +410,72 @@ void main() {
     expect(find.byKey(const ValueKey('stats-likely')), findsNothing);
   });
 
+  /// Two months of a bill and salary on the 28th, lunch last month, and teh today.
+  Future<void> seedForecast(WidgetTester tester, AppState s, {bool salary = true}) async {
+    final now = DateTime.now();
+    var n = 0;
+    Expense rec(double amount, String item, String category, String date, {Direction dir = Direction.moneyOut}) =>
+        Expense(id: newId(), amount: amount, item: item, category: category, payment: 'cash', date: date, createdAt: n++, direction: dir);
+    await tester.runAsync(() async {
+      for (final i in [1, 2]) {
+        final m = monthKey(DateTime(now.year, now.month - i));
+        await s.restoreExpense(rec(210, 'Great Eastern', 'insurance', '$m-28'));
+        if (salary) await s.restoreExpense(rec(4600, 'Gaji', 'salary', '$m-28', dir: Direction.moneyIn));
+      }
+      await s.restoreExpense(rec(200, 'lunch', 'food', '${monthKey(DateTime(now.year, now.month - 1))}-10'));
+      await s.restoreExpense(rec(12.50, 'teh', 'food', today));
+    });
+  }
+
+  String byMonthEnd() {
+    final now = DateTime.now();
+    return 'By ${DateTime(now.year, now.month + 1, 0).day} ${DateFormat('MMM').format(now)}';
+  }
+
+  testWidgets('stats: coming up lists repeating payments, salary and the daily pace', (tester) async {
+    final s = await start(tester);
+    await seedForecast(tester, s);
+    await tester.tap(find.text('Stats'));
+    await tester.pumpAndSettle();
+    final coming = find.byKey(const ValueKey('coming-up'));
+    await tester.ensureVisible(coming);
+    await tester.pumpAndSettle();
+    for (final t in ['Coming up', 'Great Eastern', '~RM 210', '+ ~RM 4,600', 'Every day', 'Food & drinks']) {
+      expect(find.descendant(of: coming, matching: find.text(t)), findsOneWidget, reason: t);
+    }
+    final by = find.byKey(const ValueKey('forecast-by'));
+    for (final t in [byMonthEnd(), 'In', 'Out', 'Left']) {
+      expect(find.descendant(of: by, matching: find.text(t)), findsOneWidget, reason: t);
+    }
+  });
+
+  testWidgets('stats: coming up fits with large text', (tester) async {
+    final s = await start(tester);
+    tester.view.physicalSize = const Size(1080, 2400); // 360 dp wide
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await seedForecast(tester, s);
+    await tester.tap(find.text('Stats'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('forecast-by')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('stats: with no money in, only spending is forecast', (tester) async {
+    final s = await start(tester);
+    await seedForecast(tester, s, salary: false);
+    await tester.tap(find.text('Stats'));
+    await tester.pumpAndSettle();
+    final by = find.byKey(const ValueKey('forecast-by'));
+    await tester.ensureVisible(by);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: by, matching: find.text('Out')), findsOneWidget);
+    for (final t in ['In', 'Left', 'Short']) {
+      expect(find.descendant(of: by, matching: find.text(t)), findsNothing, reason: t);
+    }
+  });
+
   testWidgets('stats: a year of months scrolls sideways and fits with large text', (tester) async {
     final s = await start(tester);
     tester.view.physicalSize = const Size(1080, 2400); // 360 dp wide

@@ -145,6 +145,10 @@ class _StatsScreenState extends State<StatsScreen> {
                         likely: isCurrent ? ahead?.likelyFor(r.key) : null,
                         lastDay: f.lastDay,
                       ),
+                    if (isCurrent && ahead != null) ...[
+                      _ComingUp(ahead, today: DateTime.now().day),
+                      _ByMonthEnd(ahead),
+                    ],
                   ],
                 ),
               ),
@@ -316,6 +320,128 @@ class _Dashes extends CustomPainter {
 
   @override
   bool shouldRepaint(_Dashes old) => old.color != color;
+}
+
+/// What this month still expects: repeating payments and money in by date, then the everyday
+/// pace per type. Each line is part of the forecast, so the forecast can be explained.
+class _ComingUp extends StatelessWidget {
+  final Forecast f;
+  final int today;
+  const _ComingUp(this.f, {required this.today});
+
+  @override
+  Widget build(BuildContext context) {
+    final k = KiraColors.of(context);
+    final pace = f.dailyPace.entries.where((e) => e.value >= 1).toList();
+    if (f.toCome.isEmpty && pace.isEmpty) return const SizedBox.shrink();
+    final month = DateFormat('MMM').format(parseIso('${f.month}-01'));
+    // With large text the date goes on its own line, so name and amount keep the width.
+    final scaler = MediaQuery.textScalerOf(context);
+    final stacked = scaler.scale(10) > 13;
+    final labelWidth = scaler.scale(76);
+
+    Widget row(String when, String what, String? sub, String amount, Color color) {
+      final whenText = Text(when, style: TextStyle(fontSize: 14, color: k.muted));
+      final main = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!stacked) ...[SizedBox(width: labelWidth, child: whenText), const SizedBox(width: 8)],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(what, style: TextStyle(fontSize: 15, color: k.ink)),
+                if (sub != null) Text(sub, style: TextStyle(fontSize: 12.5, color: k.muted)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.topRight,
+              child: Text(amount, style: amountStyle(16, color: color)),
+            ),
+          ),
+        ],
+      );
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: stacked
+            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [whenText, main])
+            : main,
+      );
+    }
+
+    return Padding(
+      key: const ValueKey('coming-up'),
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Coming up', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink)),
+          const SizedBox(height: 10),
+          for (final e in f.toCome)
+            e.direction == Direction.moneyIn
+                ? row('${e.day} $month', e.name, e.day < today ? 'not seen yet' : 'every month',
+                    '+ ~${roughMoney(e.amount)}', k.moneyIn)
+                : row('${e.day} $month', e.name, e.day < today ? 'not seen yet' : 'every month',
+                    '~${roughMoney(e.amount)}', k.ink),
+          for (final e in pace) row('Every day', categoryOf(e.key).label, null, '~${roughMoney(e.value)}', k.ink),
+        ],
+      ),
+    );
+  }
+}
+
+/// Where this month ends: money in and out expected, and what is left or short. Without any money
+/// in ever recorded, only the spending is shown.
+class _ByMonthEnd extends StatelessWidget {
+  final Forecast f;
+  const _ByMonthEnd(this.f);
+
+  @override
+  Widget build(BuildContext context) {
+    final k = KiraColors.of(context);
+    final month = DateFormat('MMM').format(parseIso('${f.month}-01'));
+    final short = f.left <= -0.005;
+
+    Widget row(String label, String amount, Color color, {bool strong = false}) => Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(label,
+                    style: TextStyle(fontSize: 15, fontWeight: strong ? FontWeight.w600 : FontWeight.w400, color: k.ink)),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(amount, style: amountStyle(strong ? 18 : 16, color: color)),
+                ),
+              ),
+            ],
+          ),
+        );
+
+    return Padding(
+      key: const ValueKey('forecast-by'),
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('By ${f.lastDay} $month', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink)),
+          const SizedBox(height: 10),
+          if (f.hasMoneyIn) row('In', '~${aboutMoney(f.expectedIn)}', k.moneyIn),
+          row('Out', '~${aboutMoney(f.expectedOut)}', k.ink),
+          if (f.hasMoneyIn)
+            row(short ? 'Short' : 'Left', 'about ${aboutMoney(f.left)}', short ? k.cili : k.ink, strong: true),
+        ],
+      ),
+    );
+  }
 }
 
 /// A rounded bar outline drawn in dashes: where this month's spending is likely to end.
