@@ -24,7 +24,8 @@ void main() {
 
   String byMonthEnd() {
     final now = DateTime.now();
-    return 'By ${DateTime(now.year, now.month + 1, 0).day} ${DateFormat('MMM').format(now)}';
+    // Day and month are held together by a non-breaking space so "30 Nov" never wraps apart.
+    return 'By ${DateTime(now.year, now.month + 1, 0).day} ${DateFormat('MMM').format(now)}';
   }
 
   Future<AppState> start(WidgetTester tester, {FakeCapture? capture, Map<String, Object>? prefs}) async {
@@ -481,7 +482,7 @@ void main() {
         id: newId(), amount: 12.50, item: 'teh', category: 'food', payment: 'cash', date: today, createdAt: 1)));
     await tester.tap(find.text('Stats'));
     await tester.pumpAndSettle();
-    final from = DateFormat('d MMM').format(DateTime.now().add(const Duration(days: 14)));
+    final from = DateFormat('d MMM').format(DateTime.now().add(const Duration(days: 14)));
     expect(find.text('Kira is still learning your spending. A forecast appears from $from.'), findsOneWidget);
     expect(find.byKey(const ValueKey('stats-learning')), findsOneWidget);
     expect(find.byKey(const ValueKey('stats-likely')), findsNothing);

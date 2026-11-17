@@ -98,7 +98,7 @@ class RecordHeader extends StatelessWidget {
                           Expanded(
                             child: Text.rich(
                               TextSpan(children: [
-                                TextSpan(text: 'By ${f.lastDay} ${DateFormat('MMM').format(now)}: '),
+                                TextSpan(text: 'By ${f.lastDay} ${DateFormat('MMM').format(now)}: '),
                                 if (!f.hasMoneyIn)
                                   TextSpan(text: 'likely to spend about ${aboutMoney(f.expectedOut)}')
                                 else if (f.left <= -0.005)
