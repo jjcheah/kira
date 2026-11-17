@@ -25,7 +25,7 @@ void main() {
   String byMonthEnd() {
     final now = DateTime.now();
     // Day and month are held together by a non-breaking space so "30 Nov" never wraps apart.
-    return 'By ${DateTime(now.year, now.month + 1, 0).day} ${DateFormat('MMM').format(now)}';
+    return 'By ${DateTime(now.year, now.month + 1, 0).day}\u00a0${DateFormat('MMM').format(now)}';
   }
 
   Future<AppState> start(WidgetTester tester, {FakeCapture? capture, Map<String, Object>? prefs}) async {
@@ -304,6 +304,18 @@ void main() {
     expect(short.style?.color, KiraColors.light.coral);
   });
 
+  testWidgets('header: the In, Out and Left labels stay apart with large text', (tester) async {
+    final s = await start(tester);
+    tester.view.physicalSize = const Size(1080, 2400); // 360 dp wide
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await seedHeader(tester, s, [(5000, 'Gaji', 'salary', Direction.moneyIn)]);
+    final bars = find.byKey(const ValueKey('header-bars'));
+    Rect label(String t) => tester.getRect(find.descendant(of: bars, matching: find.text(t)));
+    expect(label('Out').left - label('In').right, greaterThanOrEqualTo(4));
+    expect(label('Left').left - label('Out').right, greaterThanOrEqualTo(4));
+  });
+
   testWidgets('header: no forecast line while learning', (tester) async {
     final s = await start(tester);
     await tester.runAsync(() => s.restoreExpense(Expense(
@@ -482,7 +494,7 @@ void main() {
         id: newId(), amount: 12.50, item: 'teh', category: 'food', payment: 'cash', date: today, createdAt: 1)));
     await tester.tap(find.text('Stats'));
     await tester.pumpAndSettle();
-    final from = DateFormat('d MMM').format(DateTime.now().add(const Duration(days: 14)));
+    final from = DateFormat('d\u00a0MMM').format(DateTime.now().add(const Duration(days: 14)));
     expect(find.text('Kira is still learning your spending. A forecast appears from $from.'), findsOneWidget);
     expect(find.byKey(const ValueKey('stats-learning')), findsOneWidget);
     expect(find.byKey(const ValueKey('stats-likely')), findsNothing);
@@ -524,6 +536,29 @@ void main() {
     final right = tester.getTopRight(coming).dx;
     expect(tester.getTopRight(find.descendant(of: coming, matching: find.text('~RM 210'))).dx, closeTo(right, 1));
     expect(tester.getTopRight(find.descendant(of: by, matching: find.textContaining('about RM'))).dx, closeTo(right, 1));
+  });
+
+  testWidgets('stats: small everyday amounts share one row', (tester) async {
+    final s = await start(tester);
+    await seedForecast(tester, s);
+    final lastMonth = monthKey(DateTime(DateTime.now().year, DateTime.now().month - 1));
+    await tester.runAsync(() async {
+      for (final (amount, category) in [(20.0, 'groceries'), (15.0, 'transport')]) {
+        await s.restoreExpense(Expense(
+            id: newId(), amount: amount, item: category, category: category, payment: 'cash', date: '$lastMonth-12', createdAt: 99));
+      }
+    });
+    await tester.tap(find.text('Stats'));
+    await tester.pumpAndSettle();
+    final coming = find.byKey(const ValueKey('coming-up'));
+    await tester.ensureVisible(coming);
+    await tester.pumpAndSettle();
+    // Each is under RM 1 a day, so neither has a row of its own; together they still count.
+    for (final t in ['Groceries', 'Transport']) {
+      expect(find.descendant(of: coming, matching: find.text(t)), findsNothing, reason: t);
+    }
+    expect(find.descendant(of: coming, matching: find.text('Other types')), findsOneWidget);
+    expect(find.descendant(of: coming, matching: find.text('~RM 1')), findsOneWidget);
   });
 
   testWidgets('stats: coming up fits with large text', (tester) async {

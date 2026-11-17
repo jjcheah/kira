@@ -127,7 +127,7 @@ class _StatsScreenState extends State<StatsScreen> {
                     if (isCurrent && f.learning && f.learningUntil != null)
                       Text(
                         'Kira is still learning your spending. A forecast appears from '
-                        '${DateFormat('d MMM').format(parseIso(f.learningUntil!))}.',
+                        '${DateFormat('d\u00a0MMM').format(parseIso(f.learningUntil!))}.',
                         key: const ValueKey('stats-learning'),
                         style: TextStyle(fontSize: 13, color: k.muted),
                       ),
@@ -332,8 +332,11 @@ class _ComingUp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = KiraColors.of(context);
+    // Types under RM 1 a day share one row, so every part of the forecast is listed.
     final pace = f.dailyPace.entries.where((e) => e.value >= 1).toList();
-    if (f.toCome.isEmpty && pace.isEmpty) return const SizedBox.shrink();
+    final small = f.dailyPace.entries.where((e) => e.value < 1).toList();
+    final smallSum = small.fold(0.0, (a, e) => a + e.value);
+    if (f.toCome.isEmpty && f.dailyPace.isEmpty) return const SizedBox.shrink();
     final month = DateFormat('MMM').format(parseIso('${f.month}-01'));
     // With large text the date goes on its own line, so name and amount keep the width.
     final scaler = MediaQuery.textScalerOf(context);
@@ -385,11 +388,14 @@ class _ComingUp extends StatelessWidget {
           const SizedBox(height: 10),
           for (final e in f.toCome)
             e.direction == Direction.moneyIn
-                ? row('${e.day} $month', e.name, e.day < today ? 'not seen yet' : 'every month',
+                ? row('${e.day}\u00a0$month', e.name, e.day < today ? 'not seen yet' : 'every month',
                     '+ ~${roughMoney(e.amount)}', k.moneyIn)
-                : row('${e.day} $month', e.name, e.day < today ? 'not seen yet' : 'every month',
+                : row('${e.day}\u00a0$month', e.name, e.day < today ? 'not seen yet' : 'every month',
                     '~${roughMoney(e.amount)}', k.ink),
           for (final e in pace) row('Every day', categoryOf(e.key).label, null, '~${roughMoney(e.value)}', k.ink),
+          if (small.isNotEmpty)
+            row('Every day', small.length == 1 ? categoryOf(small.single.key).label : 'Other types', null,
+                smallSum < 0.5 ? 'under RM 1' : '~${roughMoney(smallSum)}', k.ink),
         ],
       ),
     );
@@ -406,7 +412,7 @@ class _ByMonthEnd extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = KiraColors.of(context);
     final month = DateFormat('MMM').format(parseIso('${f.month}-01'));
-    final short = f.left <= -0.005;
+    final short = f.short;
 
     Widget row(String label, String amount, Color color, {bool strong = false}) => Padding(
           padding: const EdgeInsets.only(bottom: 6),
@@ -436,7 +442,7 @@ class _ByMonthEnd extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('By ${f.lastDay} $month', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink)),
+          Text('By ${f.lastDay}\u00a0$month', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink)),
           const SizedBox(height: 10),
           if (f.hasMoneyIn) row('In', '~${aboutMoney(f.expectedIn)}', k.moneyIn),
           row('Out', '~${aboutMoney(f.expectedOut)}', k.ink),

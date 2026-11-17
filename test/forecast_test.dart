@@ -80,6 +80,19 @@ void main() {
       expect(g, isEmpty);
     });
 
+    test('a payment that comes twice a month keeps its second day', () {
+      final g = repeatingGroups([
+        rec(300, 'family', '2026-09-01', item: 'Mama'),
+        rec(250, 'family', '2026-09-15', item: 'Mama'),
+        rec(300, 'family', '2026-10-02', item: 'Mama'),
+        rec(250, 'family', '2026-10-16', item: 'Mama'),
+      ], '2026-11');
+      final item = g.values.single;
+      expect(item.times, 2);
+      expect(item.day, 2); // median of 1 and 2 rounds up
+      expect(item.laterDay, 16); // median of 15 and 16 rounds up
+    });
+
     test("a day past the month's end is clamped", () {
       final g = repeatingGroups([
         rec(80, 'bills', '2026-12-31', item: 'Unifi'),
@@ -143,6 +156,23 @@ void main() {
       expect(f.outSoFar, 860);
     });
 
+    test('a payment that comes twice a month is still to come after the first', () {
+      final mama = [
+        rec(300, 'family', '2026-09-01', item: 'Mama'),
+        rec(250, 'family', '2026-09-15', item: 'Mama'),
+        rec(300, 'family', '2026-10-01', item: 'Mama'),
+        rec(250, 'family', '2026-10-15', item: 'Mama'),
+      ];
+      final f = forecast([...month(), ...mama, rec(300, 'family', '2026-11-01', item: 'Mama')], today);
+      final rest = f.toCome.where((e) => e.name == 'Mama').single;
+      expect((rest.day, rest.amount), (15, 250.0));
+      expect(f.likelyFor('family'), 550);
+
+      final both = forecast([...month(), ...mama, rec(300, 'family', '2026-11-01', item: 'Mama'),
+          rec(250, 'family', '2026-11-15', item: 'Mama')], today);
+      expect(both.toCome.map((e) => e.name), isNot(contains('Mama')));
+    });
+
     test('everyday spending under one name counts in the pace', () {
       final grab = [
         for (var d = DateTime(2026, 9, 1); d.isBefore(DateTime(2026, 11, 20)); d = d.add(const Duration(days: 1)))
@@ -162,6 +192,16 @@ void main() {
     test('a short window starts at the first record', () {
       final f = forecast([rec(140, 'food', '2026-11-01')], today);
       expect(f.dailyPace['food'], closeTo(140 / 19, 1e-9));
+    });
+
+    test('short only when it rounds to at least RM 10 short', () {
+      Forecast at(double out) => Forecast(
+            learning: false, learningUntil: null, month: '2026-11', lastDay: 30, daysLeft: 0, hasMoneyIn: true,
+            inSoFar: 100, outSoFar: out, outSoFarByType: const {}, toCome: const [], dailyPace: const {},
+          );
+      expect(at(104.9).short, isFalse); // "about RM 0" is not short
+      expect(at(105).short, isTrue); // "about RM 10 short"
+      expect(at(90).short, isFalse);
     });
 
     test('no money in ever', () {

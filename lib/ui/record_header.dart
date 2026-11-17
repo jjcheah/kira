@@ -98,10 +98,10 @@ class RecordHeader extends StatelessWidget {
                           Expanded(
                             child: Text.rich(
                               TextSpan(children: [
-                                TextSpan(text: 'By ${f.lastDay} ${DateFormat('MMM').format(now)}: '),
+                                TextSpan(text: 'By ${f.lastDay}\u00a0${DateFormat('MMM').format(now)}: '),
                                 if (!f.hasMoneyIn)
                                   TextSpan(text: 'likely to spend about ${aboutMoney(f.expectedOut)}')
-                                else if (f.left <= -0.005)
+                                else if (f.short)
                                   TextSpan(
                                     text: 'about ${aboutMoney(f.left)} short',
                                     style: TextStyle(color: k.coral, fontWeight: FontWeight.w600),
@@ -287,11 +287,15 @@ class _Bars extends StatelessWidget {
             height: _below,
             child: Align(alignment: Alignment.topCenter, child: _pill(down, downColor ?? color)),
           ),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white),
+          // Side padding keeps the labels apart when large text shrinks each to its bar's width.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white),
+              ),
             ),
           ),
         ],
@@ -299,6 +303,7 @@ class _Bars extends StatelessWidget {
     );
 
     return Semantics(
+      key: const ValueKey('header-bars'),
       label: 'This month: in ${money(moneyIn)}, out ${money(moneyOut)}, left ${leftText(left)}',
       excludeSemantics: true,
       child: Padding(

@@ -11,13 +11,21 @@ class ExpectedItem {
   /// Day of the month it is expected on.
   final int day;
 
+  /// Records it usually comes as each month (2 for a payment split over the month).
+  final int times;
+
+  /// Day of its last record in a month; the same as [day] when it comes once.
+  final int laterDay;
+
   const ExpectedItem({
     required this.name,
     required this.category,
     required this.direction,
     required this.amount,
     required this.day,
-  });
+    this.times = 1,
+    int? laterDay,
+  }) : laterDay = laterDay ?? day;
 }
 
 /// Records with the same key are the same payment. Salary is one group whatever it is called.
@@ -40,8 +48,8 @@ Map<String, ExpectedItem> repeatingGroups(List<Expense> all, String month) {
   final p = month.split('-').map(int.parse).toList();
   final previous = {for (var i = 1; i <= 3; i++) monthKey(DateTime(p[0], p[1] - i))};
 
-  // Group -> month -> (sum, earliest day, records); and the most recent record of each group.
-  final byGroup = <String, Map<String, ({double sum, int day, int count})>>{};
+  // Group -> month -> (sum, earliest and latest day, records); and the most recent record of each group.
+  final byGroup = <String, Map<String, ({double sum, int day, int late, int count})>>{};
   final latest = <String, Expense>{};
   for (final e in all) {
     final m = e.date.substring(0, 7);
@@ -51,8 +59,13 @@ Map<String, ExpectedItem> repeatingGroups(List<Expense> all, String month) {
     final day = int.parse(e.date.substring(8, 10));
     final had = months[m];
     months[m] = had == null
-        ? (sum: e.amount, day: day, count: 1)
-        : (sum: had.sum + e.amount, day: day < had.day ? day : had.day, count: had.count + 1);
+        ? (sum: e.amount, day: day, late: day, count: 1)
+        : (
+            sum: had.sum + e.amount,
+            day: day < had.day ? day : had.day,
+            late: day > had.late ? day : had.late,
+            count: had.count + 1,
+          );
     final l = latest[k];
     if (l == null || e.date.compareTo(l.date) > 0 || (e.date == l.date && e.createdAt > l.createdAt)) latest[k] = e;
   }
@@ -73,6 +86,8 @@ Map<String, ExpectedItem> repeatingGroups(List<Expense> all, String month) {
       direction: e.direction,
       amount: _median(months.values.map((v) => v.sum).toList()),
       day: _median(days).round().clamp(1, last),
+      times: _median(months.values.map((v) => v.count).toList()).round(),
+      laterDay: _median(months.values.map((v) => v.late).toList()).round().clamp(1, last),
     );
   });
   return out;
@@ -103,7 +118,8 @@ class Forecast {
   final double inSoFar, outSoFar;
   final Map<String, double> outSoFarByType;
 
-  /// Repeating payments and money in with no record yet this month, by day, then name.
+  /// Repeating payments and money in with no record yet this month, by day, then name. One that
+  /// usually comes twice and has come once is still to come for the rest, on its later day.
   final List<ExpectedItem> toCome;
 
   /// Spending type -> RM per day, only above zero, largest first.
@@ -131,6 +147,9 @@ class Forecast {
   double get expectedOut =>
       outSoFar + _toCome(Direction.moneyOut) + dailyPace.values.fold(0.0, (a, v) => a + v) * daysLeft;
   double get left => expectedIn - expectedOut;
+
+  /// Short by enough to show: "about RM 10 short" or more. Closer to zero reads "about RM 0 left".
+  bool get short => left <= -5;
 
   /// What a spending type is likely to reach by the end of the month.
   double likelyFor(String type) =>
@@ -180,9 +199,10 @@ Forecast forecast(List<Expense> all, DateTime today) {
 
   var inSoFar = 0.0, outSoFar = 0.0;
   final byType = <String, double>{};
-  final seen = <String>{};
+  final seen = <String, ({double sum, int count})>{};
   for (final e in all.where((e) => e.date.startsWith(month))) {
-    seen.add(groupKey(e));
+    final had = seen[groupKey(e)];
+    seen[groupKey(e)] = (sum: (had?.sum ?? 0) + e.amount, count: (had?.count ?? 0) + 1);
     if (e.direction == Direction.moneyIn) {
       inSoFar += e.amount;
     } else {
@@ -192,10 +212,25 @@ Forecast forecast(List<Expense> all, DateTime today) {
   }
 
   final groups = repeatingGroups(all, month);
-  final toCome = [
-    for (final g in groups.entries)
-      if (!seen.contains(g.key)) g.value,
-  ]..sort((a, b) => a.day != b.day ? a.day.compareTo(b.day) : a.name.compareTo(b.name));
+  final toCome = <ExpectedItem>[];
+  groups.forEach((k, g) {
+    final had = seen[k];
+    if (had == null) {
+      toCome.add(g);
+    } else if (had.count < g.times && g.amount - had.sum > 0.005) {
+      // Came once of its usual twice: the rest is still to come, on its later day.
+      toCome.add(ExpectedItem(
+        name: g.name,
+        category: g.category,
+        direction: g.direction,
+        amount: g.amount - had.sum,
+        day: g.laterDay,
+        times: g.times,
+        laterDay: g.laterDay,
+      ));
+    }
+  });
+  toCome.sort((a, b) => a.day != b.day ? a.day.compareTo(b.day) : a.name.compareTo(b.name));
 
   // Everyday pace: the window ends yesterday and starts no earlier than the first record.
   final end = day.subtract(const Duration(days: 1));
