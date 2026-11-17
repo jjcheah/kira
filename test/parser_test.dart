@@ -266,6 +266,61 @@ void main() {
             NotificationKind.notPayment);
       });
 
+      group('food or ride, from what Grab said just before', () {
+        const charge = 'Your GrabPay Wallet has been charged MYR 11.73 for booking 001562189580-C8LJT8ATAXXUTN-G-3.';
+        const min = 60 * 1000;
+        EarlierNote note(String title, String text, int minsBefore, {String channel = 'hedwig_channel_id'}) =>
+            EarlierNote(title: title, text: text, channel: channel, postedAt: at - minsBefore * min);
+        RawNotification chargeAfter(List<EarlierNote> earlier) =>
+            RawNotification(package: grab, app: '', title: 'Grab', text: charge, postedAt: at, earlier: earlier);
+
+        test('a charge after a food order is GrabFood', () {
+          final r = reader.read(chargeAfter([
+            note('GrabFood – Group Order', 'Group order placed! Your food is on the way.', 11),
+            note('Yay, your food came early! 😊', '', 1),
+          ]));
+          expect((r.kind, r.amount, r.item, r.category, r.payment),
+              (NotificationKind.spending, 11.73, 'GrabFood', 'food', 'grabpay'));
+        });
+
+        test('the latest note decides: a ride after a food order is a ride', () {
+          final r = reader.read(chargeAfter([
+            note('Collected your food?', 'Let the host know.', 90),
+            note('Your driver is arriving', 'Look for the white Myvi.', 20),
+          ]));
+          expect((r.item, r.category), ('Grab', 'transport'));
+        });
+
+        test('a food order hours ago does not make a ride food', () {
+          final r = reader.read(chargeAfter([note('Collected your food?', 'Let the host know.', 150)]));
+          expect((r.item, r.category), ('Grab', 'transport'));
+        });
+
+        test('an offer about food is not a food order', () {
+          final r = reader.read(chargeAfter([
+            note('Hungry?', 'Get 30% off GrabFood today!', 5, channel: 'Offers From Grab'),
+          ]));
+          expect((r.item, r.category), ('Grab', 'transport'));
+        });
+
+        test('a ride stays a ride even after a Grab charge was once changed to food', () {
+          const taught = NotificationParser(TextParser(learned: {'grab': 'food'}));
+          final r = taught.read(chargeAfter([note('Your driver is arriving', 'Look for the white Myvi.', 20)]));
+          expect(r.category, 'transport');
+        });
+
+        test('earlier notes come over from Android', () {
+          final raw = RawNotification.fromJson({
+            'package': grab, 'title': 'Grab', 'text': charge, 'postedAt': at,
+            'earlier': [
+              {'title': 'Collected your food?', 'text': 'Let the host know.', 'channel': 'hedwig_channel_id', 'postedAt': at - 5 * min},
+            ],
+          });
+          expect(raw.earlier.single.title, 'Collected your food?');
+          expect(reader.read(raw).category, 'food');
+        });
+      });
+
       test('an order number is not a merchant either', () {
         final r = reader.read(n('com.shopee.my', 'Payment', 'You have paid RM45.90 for order 2311ABCDEF.'));
         expect(r.item, 'Shopee');

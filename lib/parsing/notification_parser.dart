@@ -2,6 +2,25 @@ import '../models.dart';
 import '../util.dart';
 import 'text_parser.dart';
 
+/// A notification with no amount the same app showed shortly before a payment, such as
+/// Grab's "Your food is on the way". It says what the payment was for.
+class EarlierNote {
+  final String title;
+  final String text;
+
+  /// Android notification channel; offers come on their own channel.
+  final String channel;
+  final int postedAt;
+  const EarlierNote({required this.title, required this.text, this.channel = '', required this.postedAt});
+
+  factory EarlierNote.fromJson(Map<String, dynamic> j) => EarlierNote(
+        title: j['title'] as String? ?? '',
+        text: j['text'] as String? ?? '',
+        channel: j['channel'] as String? ?? '',
+        postedAt: (j['postedAt'] as num?)?.toInt() ?? 0,
+      );
+}
+
 /// A raw notification as the Android capture service hands it over.
 class RawNotification {
   final String package;
@@ -13,6 +32,9 @@ class RawNotification {
   final String title;
   final String text;
   final int postedAt;
+
+  /// The app's recent notifications with no amount, oldest first.
+  final List<EarlierNote> earlier;
   const RawNotification({
     required this.package,
     this.key = '',
@@ -20,6 +42,7 @@ class RawNotification {
     required this.title,
     required this.text,
     required this.postedAt,
+    this.earlier = const [],
   });
 
   factory RawNotification.fromJson(Map<String, dynamic> j) => RawNotification(
@@ -29,6 +52,10 @@ class RawNotification {
         title: j['title'] as String? ?? '',
         text: j['text'] as String? ?? '',
         postedAt: (j['postedAt'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+        earlier: [
+          for (final e in (j['earlier'] as List?) ?? const [])
+            if (e is Map) EarlierNote.fromJson(Map<String, dynamic>.from(e)),
+        ],
       );
 
   String get combined => [title, text].where((s) => s.trim().isNotEmpty).join('\n');
@@ -173,8 +200,10 @@ class NotificationParser {
     final toWallet = found != null && _hasAny(found.toLowerCase(), _walletNames);
     final transfer = _hasAny(lower, _ownTransfer) || toWallet;
     final app = appName(n.package, n.app);
-    final merchant = found ?? (transfer ? 'Top-up' : app);
-    final category = text.guessCategory('$merchant $body', direction: Direction.moneyOut);
+    // Grab charges a meal and a ride with the same words; its notes just before tell them apart.
+    final usedFor = transfer ? null : _usedFor(n);
+    final merchant = found ?? (transfer ? 'Top-up' : (usedFor == 'food' && app == 'Grab' ? 'GrabFood' : app));
+    final category = usedFor ?? text.guessCategory('$merchant $body', direction: Direction.moneyOut);
     return NotificationReading(
       kind: transfer ? NotificationKind.transfer : NotificationKind.spending,
       amount: amount,
@@ -202,6 +231,26 @@ class NotificationParser {
       date: isoDay(DateTime.fromMillisecondsSinceEpoch(n.postedAt)),
     );
   }
+
+  /// 'food' or 'transport' when the app's latest note from the last [_noteWindow] says the
+  /// payment was a meal or a ride; null when nothing says. Offers don't count.
+  static String? _usedFor(RawNotification n) {
+    for (final e in n.earlier.reversed) {
+      final age = n.postedAt - e.postedAt;
+      if (age < -60 * 1000 || age > _noteWindow.inMilliseconds) continue;
+      if (e.channel.toLowerCase().contains('offer')) continue;
+      final lower = '${e.title}\n${e.text}'.toLowerCase();
+      if (_foodNote.hasMatch(lower)) return 'food';
+      if (_rideNote.hasMatch(lower)) return 'transport';
+    }
+    return null;
+  }
+
+  static const _noteWindow = Duration(hours: 2);
+
+  /// Food first: a food order's notes may mention the driver too.
+  static final _foodNote = RegExp(r'\b(food|grabfood|grabmart|restaurant|restoran|makanan|order is ready)\b');
+  static final _rideNote = RegExp(r'\b(driver|ride|trip|pick-?up|arriving|arrived|pemandu|perjalanan)\b');
 
   /// The merchant usually follows "to", "at" or "kepada".
   static String? _merchant(String body) =>
