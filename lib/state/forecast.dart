@@ -40,8 +40,8 @@ Map<String, ExpectedItem> repeatingGroups(List<Expense> all, String month) {
   final p = month.split('-').map(int.parse).toList();
   final previous = {for (var i = 1; i <= 3; i++) monthKey(DateTime(p[0], p[1] - i))};
 
-  // Group -> month -> (sum, earliest day); and the most recent record of each group.
-  final byGroup = <String, Map<String, ({double sum, int day})>>{};
+  // Group -> month -> (sum, earliest day, records); and the most recent record of each group.
+  final byGroup = <String, Map<String, ({double sum, int day, int count})>>{};
   final latest = <String, Expense>{};
   for (final e in all) {
     final m = e.date.substring(0, 7);
@@ -50,7 +50,9 @@ Map<String, ExpectedItem> repeatingGroups(List<Expense> all, String month) {
     final months = byGroup.putIfAbsent(k, () => {});
     final day = int.parse(e.date.substring(8, 10));
     final had = months[m];
-    months[m] = had == null ? (sum: e.amount, day: day) : (sum: had.sum + e.amount, day: day < had.day ? day : had.day);
+    months[m] = had == null
+        ? (sum: e.amount, day: day, count: 1)
+        : (sum: had.sum + e.amount, day: day < had.day ? day : had.day, count: had.count + 1);
     final l = latest[k];
     if (l == null || e.date.compareTo(l.date) > 0 || (e.date == l.date && e.createdAt > l.createdAt)) latest[k] = e;
   }
@@ -59,6 +61,8 @@ Map<String, ExpectedItem> repeatingGroups(List<Expense> all, String month) {
   final out = <String, ExpectedItem>{};
   byGroup.forEach((k, months) {
     if (months.length < 2) return;
+    // More than twice in a month is everyday spending (a regular coffee shop), not a monthly payment.
+    if (months.values.any((v) => v.count > maxTimesAMonth)) return;
     final days = months.values.map((v) => v.day).toList();
     final lo = days.reduce((a, b) => a < b ? a : b), hi = days.reduce((a, b) => a > b ? a : b);
     if (hi - lo > 4) return;
@@ -141,6 +145,9 @@ const paceWindowDays = 56;
 
 /// A single record over this, not repeating, is a one-off and is left out of the pace.
 const oneOffOver = 300.0;
+
+/// A name seen more often than this in a month is everyday spending, never a repeating payment.
+const maxTimesAMonth = 2;
 
 DateTime _utc(String iso) {
   final d = parseIso(iso);

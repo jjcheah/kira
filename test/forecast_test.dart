@@ -72,6 +72,14 @@ void main() {
       expect(g.values.single.amount, 550);
     });
 
+    test('a name used more than twice in a month is everyday spending, not a monthly payment', () {
+      final g = repeatingGroups([
+        for (final d in ['2026-09-01', '2026-09-02', '2026-09-15', '2026-10-01', '2026-10-03'])
+          rec(12, 'transport', d, item: 'Grab'),
+      ], '2026-11');
+      expect(g, isEmpty);
+    });
+
     test("a day past the month's end is clamped", () {
       final g = repeatingGroups([
         rec(80, 'bills', '2026-12-31', item: 'Unifi'),
@@ -133,6 +141,16 @@ void main() {
       final f = forecast([...month(), rec(210, 'insurance', '2026-11-21', item: 'Great Eastern')], today);
       expect(f.toCome.map((e) => e.name), ['Gaji']);
       expect(f.outSoFar, 860);
+    });
+
+    test('everyday spending under one name counts in the pace', () {
+      final grab = [
+        for (var d = DateTime(2026, 9, 1); d.isBefore(DateTime(2026, 11, 20)); d = d.add(const Duration(days: 1)))
+          rec(10, 'transport', isoDay(d), item: 'Grab'),
+      ];
+      final f = forecast([...month(), ...grab], today);
+      expect(f.dailyPace['transport'], closeTo(10, 1e-9));
+      expect(f.toCome.map((e) => e.name), ['Great Eastern', 'Gaji']);
     });
 
     test('the last day of the month has no days left', () {

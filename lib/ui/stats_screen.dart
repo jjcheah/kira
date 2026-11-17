@@ -347,6 +347,7 @@ class _ComingUp extends StatelessWidget {
         children: [
           if (!stacked) ...[SizedBox(width: labelWidth, child: whenText), const SizedBox(width: 8)],
           Expanded(
+            flex: 3,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -356,7 +357,8 @@ class _ComingUp extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Flexible(
+          Expanded(
+            flex: 2,
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.topRight,
@@ -411,11 +413,13 @@ class _ByMonthEnd extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
+                flex: 2,
                 child: Text(label,
                     style: TextStyle(fontSize: 15, fontWeight: strong ? FontWeight.w600 : FontWeight.w400, color: k.ink)),
               ),
               const SizedBox(width: 8),
-              Flexible(
+              Expanded(
+                flex: 3,
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerRight,

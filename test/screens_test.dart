@@ -520,6 +520,10 @@ void main() {
     for (final t in [byMonthEnd(), 'In', 'Out', 'Left']) {
       expect(find.descendant(of: by, matching: find.text(t)), findsOneWidget, reason: t);
     }
+    // Amounts line up on the right edge, like every other amount in Stats.
+    final right = tester.getTopRight(coming).dx;
+    expect(tester.getTopRight(find.descendant(of: coming, matching: find.text('~RM 210'))).dx, closeTo(right, 1));
+    expect(tester.getTopRight(find.descendant(of: by, matching: find.textContaining('about RM'))).dx, closeTo(right, 1));
   });
 
   testWidgets('stats: coming up fits with large text', (tester) async {
