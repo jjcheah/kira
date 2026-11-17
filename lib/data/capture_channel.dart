@@ -27,6 +27,53 @@ class CaptureChannel {
     }
   }
 
+  /// Whether Android is actually running Kira's listener right now. Access can be
+  /// on while the phone has dropped the listener (Honor, Huawei, Xiaomi and
+  /// others do this to save battery), and then nothing is captured.
+  Future<bool> isConnected() async {
+    try {
+      return await _ch.invokeMethod<bool>('isConnected') ?? true;
+    } on PlatformException {
+      return true;
+    } on MissingPluginException {
+      return true;
+    }
+  }
+
+  /// Asks Android to start the listener again. Returns whether it is running.
+  Future<bool> reconnect() async {
+    try {
+      return await _ch.invokeMethod<bool>('reconnect') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return true;
+    }
+  }
+
+  /// The phone maker, e.g. "HONOR" or "Xiaomi", to show the right keep-running steps.
+  Future<String> manufacturer() async {
+    try {
+      return await _ch.invokeMethod<String>('manufacturer') ?? '';
+    } on PlatformException {
+      return '';
+    } on MissingPluginException {
+      return '';
+    }
+  }
+
+  /// Opens the phone's page for letting Kira run in the background (Honor's
+  /// "App launch"), or Kira's app info page on other phones.
+  Future<void> openBackgroundSettings() async {
+    try {
+      await _ch.invokeMethod('openBackgroundSettings');
+    } on PlatformException {
+      // The keep-running screen lists the manual path.
+    } on MissingPluginException {
+      // Not on Android.
+    }
+  }
+
   /// Opens Android's "Notification access" settings page.
   Future<void> openSettings() async {
     try {

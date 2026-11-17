@@ -253,6 +253,42 @@ void main() {
       await s.refreshCaptureStatus();
       expect(s.captureEnabled, isTrue);
     });
+
+    test('a listener the phone dropped is reconnected', () async {
+      final cap = FakeCapture(connected: false);
+      final s = await freshState(capture: cap);
+      expect(cap.reconnects, 1);
+      expect(s.captureStalled, isFalse);
+
+      // Dropped again while the app was in the background.
+      cap.connected = false;
+      await s.refreshCaptureStatus();
+      expect(cap.reconnects, 2);
+      expect(s.captureStalled, isFalse);
+    });
+
+    test('capture shows as stalled when reconnecting fails', () async {
+      final cap = FakeCapture(connected: false, reconnectWorks: false);
+      final s = await freshState(capture: cap);
+      expect(s.captureEnabled, isTrue);
+      expect(s.captureStalled, isTrue);
+
+      cap.reconnectWorks = true;
+      await s.refreshCaptureStatus();
+      expect(s.captureStalled, isFalse);
+    });
+
+    test('no reconnecting when notification access is off', () async {
+      final cap = FakeCapture(enabled: false, connected: false);
+      final s = await freshState(capture: cap);
+      expect(cap.reconnects, 0);
+      expect(s.captureStalled, isFalse);
+    });
+
+    test('remembers the phone brand for the keep-running steps', () async {
+      final s = await freshState(capture: FakeCapture(brand: 'HONOR'));
+      expect(s.phoneBrand, 'HONOR');
+    });
   });
 
   group('expenses, months and export', () {

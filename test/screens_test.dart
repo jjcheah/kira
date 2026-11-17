@@ -377,6 +377,43 @@ void main() {
     expect(find.text('0 words learned from your corrections'), findsOneWidget);
   });
 
+  testWidgets('capture the phone stopped: banner, keep-running steps, reconnect', (tester) async {
+    final cap = FakeCapture(connected: false, reconnectWorks: false, brand: 'HONOR');
+    final s = await start(tester, capture: cap);
+    expect(s.captureStalled, isTrue);
+    expect(find.text('Auto-capture on'), findsNothing);
+    expect(find.text('Kira stopped receiving notifications'), findsOneWidget);
+
+    await tester.tap(find.text('Kira stopped receiving notifications'));
+    await tester.pumpAndSettle();
+    expect(find.text('Keep Kira running'), findsOneWidget);
+    expect(find.textContaining('App launch'), findsWidgets);
+
+    await tester.tap(find.text('Open phone settings'));
+    await tester.pumpAndSettle();
+    expect(cap.backgroundSettingsOpened, 1);
+
+    cap.reconnectWorks = true;
+    await tester.tap(find.text('Reconnect now'));
+    await tester.pumpAndSettle();
+    expect(s.captureStalled, isFalse);
+    expect(find.text('Kira is receiving notifications again.'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Kira stopped receiving notifications'), findsNothing);
+    expect(find.text('Auto-capture on'), findsOneWidget);
+  });
+
+  testWidgets('settings: keep Kira running is always reachable', (tester) async {
+    await start(tester, capture: FakeCapture(brand: 'Xiaomi'));
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep Kira running'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Autostart'), findsWidgets);
+  });
+
   testWidgets('settings: saving an API key turns AI reading on', (tester) async {
     final s = await start(tester);
     await tester.tap(find.text('Settings'));
@@ -388,6 +425,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(s.apiKey, 'sk-ant-abc-9876');
     expect(s.aiEnabled, isTrue);
+    await tester.scrollUntilVisible(find.text('Saved on this phone, ending 9876'), 200, scrollable: settingsList());
     expect(find.text('Saved on this phone, ending 9876'), findsOneWidget);
   });
 }

@@ -4,6 +4,7 @@ import '../models.dart';
 import '../util.dart';
 import 'app_scope.dart';
 import 'confirm_card.dart';
+import 'keep_running_screen.dart';
 import 'month_summary.dart';
 import 'quick_entry_bar.dart';
 import 'today_strip.dart';
@@ -27,7 +28,7 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text('Kira', style: TextStyle(fontWeight: FontWeight.w700, color: c.primary)),
         actions: [
-          if (s.captureEnabled)
+          if (s.captureEnabled && !s.captureStalled)
             Padding(
               padding: const EdgeInsets.only(right: 12),
               // Capped so large text shortens the label instead of overflowing the bar.
@@ -67,6 +68,22 @@ class HomeScreen extends StatelessWidget {
                   subtitle: const Text('Let Kira read payment notifications from your bank and e-wallet apps.'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: s.capture.openSettings,
+                ),
+              ),
+            ],
+            if (s.captureStalled) ...[
+              const SizedBox(height: 12),
+              Card(
+                color: c.errorContainer,
+                child: ListTile(
+                  leading: Icon(Icons.notifications_paused_outlined, color: c.onErrorContainer),
+                  title: Text('Kira stopped receiving notifications', style: TextStyle(color: c.onErrorContainer)),
+                  subtitle: Text(
+                    'Your phone paused Kira in the background. Tap to fix it.',
+                    style: TextStyle(color: c.onErrorContainer),
+                  ),
+                  trailing: Icon(Icons.chevron_right, color: c.onErrorContainer),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const KeepRunningScreen())),
                 ),
               ),
             ],

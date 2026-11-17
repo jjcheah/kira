@@ -130,6 +130,10 @@ const _arrived = [
   'added to your', 'ke akaun anda',
 ];
 
+/// Money only set aside, not spent yet ("RM7.30 is currently on hold"). The
+/// real charge comes in its own notification once the service is complete.
+const _hold = ['on hold', 'only be charged', 'pre-auth', 'preauth', 'ditahan'];
+
 bool _hasAny(String lower, List<String> words) => words.any(lower.contains);
 
 /// Reads Malaysian bank and e-wallet payment notifications.
@@ -157,7 +161,9 @@ class NotificationParser {
       }
       return _incomingReading(n, body, lower, amount);
     }
-    if (!_hasAny(lower, _outgoing)) return const NotificationReading(kind: NotificationKind.notPayment);
+    if (!_hasAny(lower, _outgoing) || _hasAny(lower, _hold)) {
+      return const NotificationReading(kind: NotificationKind.notPayment);
+    }
     if (_hasAny(lower, _promo) && !_hasAny(lower, ['paid', 'debited', 'pembayaran', 'successful', 'berjaya'])) {
       return const NotificationReading(kind: NotificationKind.notPayment);
     }
@@ -214,6 +220,8 @@ class NotificationParser {
     )).first;
     s = s.replaceAll(_amountRe, '').trim();
     if (s.isEmpty || RegExp(r'^(your|you|akaun|account)\b', caseSensitive: false).hasMatch(s)) return null;
+    // "for booking A-A3DALC…" or "for order 2311AB…" names a reference, not a merchant.
+    if (RegExp(r'^(booking|order|tempahan|pesanan)\b', caseSensitive: false).hasMatch(s)) return null;
     return s.length > 40 ? s.substring(0, 40).trim() : s;
   }
 

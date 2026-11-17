@@ -2,6 +2,10 @@ package com.kiraapp.kira
 
 import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -9,12 +13,17 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
 
+    private val main = Handler(Looper.getMainLooper())
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kira/capture")
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "isEnabled" -> result.success(listenerEnabled())
+                "isConnected" -> result.success(PaymentNotificationListener.connected)
+                "reconnect" -> reconnect(result)
+                "manufacturer" -> result.success(Build.MANUFACTURER ?: "")
                 "openSettings" -> {
                     try {
                         startActivity(
@@ -26,6 +35,7 @@ class MainActivity : FlutterActivity() {
                         result.error("unavailable", e.message, null)
                     }
                 }
+                "openBackgroundSettings" -> result.success(openBackgroundSettings())
                 "drain" -> result.success(CaptureStore.drain(this))
                 else -> result.notImplemented()
             }
@@ -42,5 +52,74 @@ class MainActivity : FlutterActivity() {
         val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
         val me = ComponentName(this, PaymentNotificationListener::class.java)
         return enabled.split(":").any { ComponentName.unflattenFromString(it) == me }
+    }
+
+    /**
+     * Asks Android to bind the listener again, then waits up to a few seconds
+     * for it to connect. If a plain rebind is ignored, restarts the service.
+     */
+    private fun reconnect(result: MethodChannel.Result) {
+        if (!listenerEnabled()) {
+            result.success(false)
+            return
+        }
+        if (PaymentNotificationListener.connected) {
+            result.success(true)
+            return
+        }
+        PaymentNotificationListener.rebind(this)
+        var waited = 0
+        var restarted = false
+        val check = object : Runnable {
+            override fun run() {
+                if (PaymentNotificationListener.connected) {
+                    result.success(true)
+                    return
+                }
+                waited += STEP_MS
+                if (!restarted && waited >= RESTART_AFTER_MS) {
+                    restarted = true
+                    PaymentNotificationListener.restart(this@MainActivity)
+                }
+                if (waited >= GIVE_UP_MS) {
+                    result.success(false)
+                    return
+                }
+                main.postDelayed(this, STEP_MS.toLong())
+            }
+        }
+        main.postDelayed(check, STEP_MS.toLong())
+    }
+
+    /**
+     * Opens the phone maker's page for letting apps run in the background,
+     * falling back to Kira's app info page.
+     */
+    private fun openBackgroundSettings(): Boolean {
+        val pages = listOf(
+            // Honor: Settings → Apps → App launch.
+            Intent().setComponent(
+                ComponentName("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity")
+            ),
+            // Huawei: same page under the older package name.
+            Intent().setComponent(
+                ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")
+            ),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")),
+        )
+        for (page in pages) {
+            try {
+                startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return false
+    }
+
+    companion object {
+        private const val STEP_MS = 250
+        private const val RESTART_AFTER_MS = 1500
+        private const val GIVE_UP_MS = 4000
     }
 }

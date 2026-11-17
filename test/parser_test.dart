@@ -229,6 +229,46 @@ void main() {
       expect(r.kind, NotificationKind.notPayment);
     });
 
+    // Real Grab notifications from a GrabCar ride paid with GrabPay (17 Nov 2026).
+    group('Grab ride', () {
+      const grab = 'com.grabtaxi.passenger';
+
+      test('the charge is a Grab ride, not a booking code', () {
+        final r = reader.read(n(grab, 'Grab', 'Your GrabPay Wallet has been charged RM 7.30 for booking A-A3DALCLGWQVFAV.'));
+        expect(r.kind, NotificationKind.spending);
+        expect(r.amount, 7.3);
+        expect(r.item, 'Grab');
+        expect(r.category, 'transport');
+        expect(r.payment, 'grabpay');
+      });
+
+      test('a hold on the fare is not spending', () {
+        const text = "You'll only be charged the final amount once the service is complete. "
+            'Any unused amount will be returned.';
+        expect(reader.read(n(grab, 'RM9.30 is currently on hold', text)).kind, NotificationKind.notPayment);
+        expect(reader.read(n(grab, 'RM7.30 is currently on hold', text)).kind, NotificationKind.notPayment);
+      });
+
+      test('ride updates and coins are not payments', () {
+        expect(reader.read(n(grab, 'You earned 4 GrabCoins from your ride.', 'Check out the catalogue to use your GrabCoins!')).kind,
+            NotificationKind.notPayment);
+        expect(
+            reader.read(n(grab, "Don't forget your stuff",
+                "No need to pay your driver again as you're on cashless payment. Left something? Call your driver in the app.")).kind,
+            NotificationKind.notPayment);
+      });
+
+      test('an order number is not a merchant either', () {
+        final r = reader.read(n('com.shopee.my', 'Payment', 'You have paid RM45.90 for order 2311ABCDEF.'));
+        expect(r.item, 'Shopee');
+      });
+    });
+
+    test('a non-breaking space between RM and the amount is still read', () {
+      final r = reader.read(n('com.maybank2u.life', 'Payment', 'You have paid RM 12.50 to Tealive.'));
+      expect(r.amount, 12.5);
+    });
+
     test('Malay wording', () {
       final r = reader.read(n('com.cimb.example', 'Pembayaran berjaya', 'Pembayaran RM 23.40 kepada 99 SPEEDMART telah berjaya.'));
       expect(r.kind, NotificationKind.spending);

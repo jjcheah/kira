@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../parsing/ai_parser.dart';
 import 'app_scope.dart';
 import 'capture_log_screen.dart';
+import 'keep_running_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -39,6 +40,18 @@ class SettingsScreen extends StatelessWidget {
               onPressed: s.capture.openSettings,
               child: Text(s.captureEnabled ? 'Change' : 'Turn on'),
             ),
+          ),
+          ListTile(
+            leading: Icon(
+              s.captureStalled ? Icons.notifications_paused_outlined : Icons.battery_saver_outlined,
+              color: s.captureStalled ? c.error : null,
+            ),
+            title: const Text('Keep Kira running'),
+            subtitle: Text(s.captureStalled
+                ? 'Not receiving notifications. Tap to fix.'
+                : 'Stop your phone from pausing Kira in the background'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const KeepRunningScreen())),
           ),
           ListTile(
             leading: const Icon(Icons.list_alt),

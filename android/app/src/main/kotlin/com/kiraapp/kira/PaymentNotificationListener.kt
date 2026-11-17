@@ -1,8 +1,10 @@
 package com.kiraapp.kira
 
 import android.app.Notification
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -18,6 +20,24 @@ import org.json.JSONObject
  * and queues them for the Flutter side to read. Nothing leaves the phone.
  */
 class PaymentNotificationListener : NotificationListenerService() {
+
+    override fun onListenerConnected() {
+        connected = true
+    }
+
+    /**
+     * Android, or the phone maker's battery manager, dropped the listener.
+     * It stays dropped until someone asks for it back, so ask straight away.
+     */
+    override fun onListenerDisconnected() {
+        connected = false
+        rebind(this)
+    }
+
+    override fun onDestroy() {
+        connected = false
+        super.onDestroy()
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName == packageName) return
@@ -65,7 +85,39 @@ class PaymentNotificationListener : NotificationListenerService() {
     }
 
     companion object {
-        private val AMOUNT = Regex("(RM|MYR)\\s?\\d", RegexOption.IGNORE_CASE)
+        // Some apps put a non-breaking space between RM and the amount.
+        private val AMOUNT = Regex("(RM|MYR)[\\s\\u00A0]?\\d", RegexOption.IGNORE_CASE)
+
+        /**
+         * True while Android is running this listener. It lives in the app's own
+         * process, so after the phone drops the listener it reads false.
+         */
+        @Volatile
+        var connected = false
+
+        fun component(context: Context) = ComponentName(context, PaymentNotificationListener::class.java)
+
+        fun rebind(context: Context) {
+            try {
+                NotificationListenerService.requestRebind(component(context))
+            } catch (_: Exception) {
+            }
+        }
+
+        /**
+         * Last resort when Android ignores [rebind]: turning the service off and
+         * on makes Android drop its stale record and bind it fresh.
+         */
+        fun restart(context: Context) {
+            val pm = context.packageManager
+            val c = component(context)
+            try {
+                pm.setComponentEnabledSetting(c, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+                pm.setComponentEnabledSetting(c, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+            } catch (_: Exception) {
+            }
+            rebind(context)
+        }
     }
 }
 

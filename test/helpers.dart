@@ -14,9 +14,30 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// Stands in for the Android notification listener.
 class FakeCapture extends CaptureChannel {
   bool enabled;
+  /// Whether Android has the listener running. Phones can drop it while access stays on.
+  bool connected;
+  /// Whether asking Android to reconnect the listener succeeds.
+  bool reconnectWorks;
+  String brand;
   final List<RawNotification> queue = [];
   int settingsOpened = 0;
-  FakeCapture({this.enabled = true});
+  int reconnects = 0;
+  int backgroundSettingsOpened = 0;
+  FakeCapture({this.enabled = true, this.connected = true, this.reconnectWorks = true, this.brand = 'Google'});
+
+  @override
+  Future<bool> isConnected() async => connected;
+  @override
+  Future<bool> reconnect() async {
+    reconnects++;
+    if (reconnectWorks) connected = true;
+    return connected;
+  }
+
+  @override
+  Future<String> manufacturer() async => brand;
+  @override
+  Future<void> openBackgroundSettings() async => backgroundSettingsOpened++;
 
   void post(String package, String title, String text, {DateTime? at, String app = '', String key = ''}) =>
       queue.add(RawNotification(

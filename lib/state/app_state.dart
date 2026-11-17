@@ -27,6 +27,15 @@ class AppState extends ChangeNotifier {
   Map<String, String> learned = {};
   String? apiKey;
   bool captureEnabled = false;
+
+  /// Whether Android is running Kira's listener. False when the phone dropped it.
+  bool captureConnected = true;
+
+  /// Access is on but nothing is being captured.
+  bool get captureStalled => captureEnabled && !captureConnected;
+
+  /// Phone maker, for the keep-running steps.
+  String phoneBrand = '';
   bool reading = false;
   String month = monthKey(DateTime.now());
 
@@ -56,7 +65,8 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       s.apiKey = null;
     }
-    s.captureEnabled = await s.capture.isEnabled();
+    s.phoneBrand = await s.capture.manufacturer();
+    await s.refreshCaptureStatus();
     s.capture.onNewCapture(s.pollCaptures);
     return s;
   }
@@ -253,10 +263,17 @@ class AppState extends ChangeNotifier {
   List<Expense> expensesIn(String m) => expenses.where((e) => e.date.startsWith(m)).toList();
 
   // ---------- automatic capture ----------
+  /// Checks notification access, and reconnects the listener if the phone dropped it.
   Future<void> refreshCaptureStatus() async {
     final on = await capture.isEnabled();
-    if (on != captureEnabled) {
+    var connected = true;
+    if (on) {
+      connected = await capture.isConnected();
+      if (!connected) connected = await capture.reconnect();
+    }
+    if (on != captureEnabled || connected != captureConnected) {
       captureEnabled = on;
+      captureConnected = connected;
       notifyListeners();
     }
   }
