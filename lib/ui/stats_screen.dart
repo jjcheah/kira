@@ -8,8 +8,10 @@ import '../util.dart';
 import 'app_scope.dart';
 import 'kira_theme.dart';
 import 'motion.dart';
+import 'sort_other_screen.dart';
 
 /// The Stats tab: how much was spent each month, and on what. Money out only.
+/// Until there are two months to compare, it shows each day of the month instead.
 /// Category colours are used here and nowhere else.
 class StatsScreen extends StatefulWidget {
   const StatsScreen({super.key});
@@ -20,6 +22,9 @@ class StatsScreen extends StatefulWidget {
 class _StatsScreenState extends State<StatsScreen> {
   int _months = 6;
   String? _selected;
+
+  /// The day picked in the day bars (1-31); null is today, or the last day with spending.
+  int? _day;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +54,17 @@ class _StatsScreenState extends State<StatsScreen> {
 
     final month = stats.byMonth[selected]!;
     final isCurrent = selected == current;
+    final byDay = stats.months.length < 2;
+    final outThisMonth = [
+      for (final e in s.expenses)
+        if (e.direction == Direction.moneyOut && e.date.startsWith(selected)) e,
+    ];
+    final toSort = outThisMonth.where((e) => e.category == 'other').length;
+    // Other last: it is what is left to sort, not a kind of spending to compare.
+    final types = [
+      ...month.outByType.entries.where((r) => r.key != 'other'),
+      ...month.outByType.entries.where((r) => r.key == 'other'),
+    ];
     // Bars and ticks share one scale, so a type's bar can be read against its usual amount.
     var scale = 0.0;
     for (final r in month.outByType.entries) {
@@ -66,34 +82,45 @@ class _StatsScreenState extends State<StatsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.end,
-                    spacing: 12,
-                    children: [
-                      Text('Spent per month', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink)),
-                      if (stats.average != null)
-                        Text('Average ${money(stats.average!)}', style: TextStyle(fontSize: 13, color: k.muted)),
-                    ],
-                  ),
-                  if (stats.hasEarlier)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () => setState(() => _months += 6),
-                        icon: const Icon(Icons.history, size: 18),
-                        label: const Text('Show earlier months'),
-                      ),
+                  if (byDay)
+                    _DayBars(
+                      key: const ValueKey('stats-days'),
+                      month: selected,
+                      records: outThisMonth,
+                      today: isCurrent ? DateTime.now().day : null,
+                      picked: _day,
+                      onPick: (d) => setState(() => _day = d),
+                    )
+                  else ...[
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.end,
+                      spacing: 12,
+                      children: [
+                        Text('Spent per month', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink)),
+                        if (stats.average != null)
+                          Text('Average ${money(stats.average!)}', style: TextStyle(fontSize: 13, color: k.muted)),
+                      ],
                     ),
-                  const SizedBox(height: 14),
-                  _MonthBars(
-                    stats: stats,
-                    current: current,
-                    selected: selected,
-                    likely: ahead?.expectedOut,
-                    lastDay: f.lastDay,
-                    onPick: (m) => setState(() => _selected = m),
-                  ),
+                    if (stats.hasEarlier)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => setState(() => _months += 6),
+                          icon: const Icon(Icons.history, size: 18),
+                          label: const Text('Show earlier months'),
+                        ),
+                      ),
+                    const SizedBox(height: 14),
+                    _MonthBars(
+                      stats: stats,
+                      current: current,
+                      selected: selected,
+                      likely: ahead?.expectedOut,
+                      lastDay: f.lastDay,
+                      onPick: (m) => setState(() => _selected = m),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -138,7 +165,7 @@ class _StatsScreenState extends State<StatsScreen> {
                     const SizedBox(height: 14),
                     if (month.outByType.isEmpty)
                       Text('Nothing spent this month.', style: TextStyle(fontSize: 15, color: k.muted)),
-                    for (final r in month.outByType.entries)
+                    for (final r in types)
                       _TypeRow(
                         category: r.key,
                         amount: r.value,
@@ -148,6 +175,11 @@ class _StatsScreenState extends State<StatsScreen> {
                         current: isCurrent,
                         likely: isCurrent ? ahead?.likelyFor(r.key) : null,
                         lastDay: f.lastDay,
+                        toSort: r.key == 'other' ? toSort : 0,
+                        onSort: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => SortOtherScreen(month: selected)),
+                        ),
                       ),
                     if (isCurrent && ahead != null) ...[
                       _ComingUp(ahead, today: DateTime.now().day),
@@ -312,6 +344,167 @@ class _MonthBars extends StatelessWidget {
     );
   }
 }
+
+/// Spending on each day of [month] as thin upright bars, for the first month when there is
+/// nothing to compare months with. Tap a bar to see that day. Days to come are faint stubs.
+class _DayBars extends StatelessWidget {
+  final String month;
+  final List<Expense> records;
+
+  /// Today's day number when [month] is this month.
+  final int? today;
+  final int? picked;
+  final ValueChanged<int> onPick;
+  const _DayBars({
+    super.key,
+    required this.month,
+    required this.records,
+    required this.today,
+    required this.picked,
+    required this.onPick,
+  });
+
+  static const _height = 132.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = KiraColors.of(context);
+    final primary = Theme.of(context).colorScheme.primary;
+    final first = parseIso('$month-01');
+    final days = DateTime(first.year, first.month + 1, 0).day;
+    final spent = List<double>.filled(days + 1, 0);
+    for (final e in records) {
+      final d = parseIso(e.date).day;
+      if (d <= days) spent[d] += e.amount;
+    }
+    final counted = today ?? days;
+    final total = spent.fold(0.0, (a, b) => a + b);
+    final top = spent.fold(0.0, (a, b) => a > b ? a : b);
+    var lastSpent = counted;
+    while (lastSpent > 1 && spent[lastSpent] < 0.005) {
+      lastSpent--;
+    }
+    final sel = picked != null && picked! <= counted ? picked! : today ?? lastSpent;
+    String label(int d) => DateFormat('EEE d MMM').format(DateTime(first.year, first.month, d));
+
+    Widget bar(int d) {
+      final future = today != null && d > today!;
+      final amount = spent[d];
+      final isSel = d == sel;
+      final Color color;
+      final double h;
+      if (future) {
+        color = k.tile;
+        h = 3;
+      } else if (amount < 0.005) {
+        color = k.rule;
+        h = 2;
+      } else {
+        // Today stands out like this month does in the month bars; a picked day turns ink.
+        color = isSel && d != today ? k.ink : d == today ? primary : k.barIdle;
+        h = (_height * amount / top).clamp(4.0, _height);
+      }
+      return Expanded(
+        child: Semantics(
+          label: future ? '${label(d)}, still to come' : '${label(d)}, ${amount < 0.005 ? 'nothing spent' : money(amount)}',
+          selected: isSel,
+          button: !future,
+          excludeSemantics: true,
+          child: GestureDetector(
+            key: ValueKey('day-$d'),
+            behavior: HitTestBehavior.opaque,
+            onTap: future ? null : () => onPick(d),
+            child: SizedBox(
+              height: _height,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                  child: GrowTo(
+                    h,
+                    builder: (context, gh) => Container(
+                      height: gh,
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.vertical(top: Radius.circular(h > 6 ? 3 : 1)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final marks = {1, 8, 15, 22, days};
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.end,
+          spacing: 12,
+          children: [
+            Text('Each day', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink)),
+            Text('Average day ${money(total / counted)}', style: TextStyle(fontSize: 13, color: k.muted)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Container(
+          key: const ValueKey('stats-day-picked'),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(color: k.tile, borderRadius: BorderRadius.circular(10)),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  sel == today ? 'Today, ${label(sel)}' : label(sel),
+                  style: TextStyle(fontSize: 14, color: k.ink),
+                ),
+              ),
+              spent[sel] < 0.005
+                  ? Text('Nothing spent', style: TextStyle(fontSize: 14, color: k.muted))
+                  : Text(money(spent[sel]), style: amountStyle(16, color: k.ink)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [for (var d = 1; d <= days; d++) bar(d)]),
+        const SizedBox(height: 6),
+        ExcludeSemantics(
+          child: SizedBox(
+            height: 16,
+            child: Row(
+              children: [
+                for (var d = 1; d <= days; d++)
+                  Expanded(
+                    child: marks.contains(d)
+                        ? OverflowBox(
+                            maxWidth: 40,
+                            child: Text(
+                              '$d',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 11, color: k.muted),
+                            ),
+                          )
+                        : const SizedBox(),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Tap a day to see it. Months show here once you have two.',
+          style: TextStyle(fontSize: 12.5, color: k.muted),
+        ),
+      ],
+    );
+  }
+}
+
 
 class _Dashes extends CustomPainter {
   final Color color;
@@ -499,6 +692,10 @@ class _TypeRow extends StatelessWidget {
   /// What this type is likely to reach by day [lastDay] (this month with a forecast only).
   final double? likely;
   final int lastDay;
+
+  /// Records of this type to sort into a real type (Other only), and what opens the sorting.
+  final int toSort;
+  final VoidCallback? onSort;
   const _TypeRow({
     required this.category,
     required this.amount,
@@ -507,6 +704,8 @@ class _TypeRow extends StatelessWidget {
     required this.current,
     required this.likely,
     required this.lastDay,
+    this.toSort = 0,
+    this.onSort,
   });
 
   @override
@@ -574,6 +773,17 @@ class _TypeRow extends StatelessWidget {
             const SizedBox(height: 5),
             Text(note.text, style: TextStyle(fontSize: 12.5, color: note.more ? k.cili : k.muted)),
           ],
+          if (toSort > 0 && onSort != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const ValueKey('sort-other'),
+                onPressed: onSort,
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                icon: const Icon(Icons.sell_outlined, size: 17),
+                label: Text('Sort $toSort record${toSort == 1 ? '' : 's'}'),
+              ),
+            ),
         ],
       ),
     );

@@ -66,7 +66,7 @@ void main() {
 
   testWidgets('type an expense, confirm it, see it in the header', (tester) async {
     await start(tester);
-    expect(find.text('Reading payment notifications'), findsOneWidget);
+    expect(find.byKey(const ValueKey('capture-pill')), findsOneWidget);
 
     await type(tester, 'nasi lemak 5');
     expect(find.text('To confirm'), findsOneWidget);
@@ -94,9 +94,12 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
-    expect(find.text('Nasi lemak'), findsOneWidget, reason: 'still sliding away');
+    final slips = find.byKey(const ValueKey('slips'));
+    expect(find.descendant(of: slips, matching: find.text('Nasi lemak')), findsOneWidget, reason: 'still sliding away');
     await tester.pumpAndSettle();
-    expect(find.text('Nasi lemak'), findsNothing);
+    expect(find.descendant(of: slips, matching: find.text('Nasi lemak')), findsNothing);
+    expect(find.descendant(of: find.byKey(const ValueKey('today')), matching: find.text('Nasi lemak')), findsOneWidget,
+        reason: 'saved, so it is in Today');
 
     tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
@@ -106,7 +109,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pump();
     await tester.pump();
-    expect(find.text('Teh tarik'), findsNothing);
+    expect(find.descendant(of: find.byKey(const ValueKey('slips')), matching: find.text('Teh tarik')), findsNothing);
   });
 
   testWidgets('header with no money in: what was spent, no bars, and a hint; History leaves Left blank', (tester) async {
@@ -121,7 +124,7 @@ void main() {
     final amount = tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('left-amount')), matching: find.text('RM 317.05')));
     expect((amount.textSpan! as TextSpan).children!.first.style?.color, Colors.white);
     expect(find.byKey(const ValueKey('header-bars')), findsNothing);
-    expect(find.byKey(const ValueKey('add-money-in-hint')), findsOneWidget);
+    expect(find.byKey(const ValueKey('add-money-in')), findsOneWidget);
 
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
@@ -547,6 +550,11 @@ void main() {
         id: newId(), amount: 12.50, item: 'Lunch', category: 'food', payment: 'cash',
         date: '${monthKey(now)}-01', createdAt: 1,
       ));
+      // A second month, so Stats shows months rather than days.
+      await s.restoreExpense(Expense(
+        id: newId(), amount: 30, item: 'Lunch', category: 'food', payment: 'cash',
+        date: '${monthKey(DateTime(now.year, now.month - 1))}-05', createdAt: 2,
+      ));
     });
     double typeBar() => tester.getSize(find.descendant(of: find.byType(GrowTo), matching: find.byType(Container)).last).width;
     double monthBar() => tester.getSize(find.descendant(of: find.byType(GrowTo), matching: find.byType(AnimatedContainer)).first).height;
@@ -796,7 +804,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Kira stopped receiving notifications'), findsNothing);
-    expect(find.text('Reading payment notifications'), findsOneWidget);
+    expect(find.byKey(const ValueKey('capture-pill')), findsOneWidget);
   });
 
   testWidgets('settings: keep Kira running is always reachable', (tester) async {

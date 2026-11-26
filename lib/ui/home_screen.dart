@@ -4,22 +4,39 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models.dart';
+import '../util.dart';
 import 'app_scope.dart';
 import 'confirm_card.dart';
+import 'expenses_screen.dart';
 import 'keep_running_screen.dart';
 import 'kira_theme.dart';
 import 'motion.dart';
 import 'quick_entry_bar.dart';
 import 'record_header.dart';
 
-/// The Record tab: this month at a glance, payments to confirm, and quick entry docked at the bottom.
-class HomeScreen extends StatelessWidget {
+/// The Record tab: this month at a glance, payments to confirm, what was saved today,
+/// and quick entry docked at the bottom.
+class HomeScreen extends StatefulWidget {
   /// Opens the History tab; the top strip calls it.
   final VoidCallback? onOpenHistory;
 
   /// Opens the Stats tab on this month; the forecast line calls it.
   final VoidCallback? onOpenForecast;
   const HomeScreen({super.key, this.onOpenHistory, this.onOpenForecast});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  /// "Add money in" in the header switches the quick entry bar to money in.
+  final _entryMode = QuickEntryMode();
+
+  @override
+  void dispose() {
+    _entryMode.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +46,8 @@ class HomeScreen extends StatelessWidget {
     // Newest captures first, typed entries (no flag) before flagged ones.
     final pending = s.pending.reversed.toList();
     final ready = pending.where((p) => p.flag == Flag.none && (p.amount ?? 0) > 0).toList();
+    final today = isoDay(DateTime.now());
+    final saved = s.expenses.where((e) => e.date == today).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
     return Scaffold(
       // The shell's Scaffold already lifts the body above the keyboard.
@@ -58,8 +77,9 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   RecordHeader(
                     key: const ValueKey('record-header'),
-                    onOpenHistory: onOpenHistory,
-                    onOpenForecast: onOpenForecast,
+                    onOpenHistory: widget.onOpenHistory,
+                    onOpenForecast: widget.onOpenForecast,
+                    onAddMoneyIn: _entryMode.startMoneyIn,
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -139,6 +159,7 @@ class HomeScreen extends StatelessWidget {
                         ],
                         _Slips(pending, key: const ValueKey('slips')),
                         if (pending.isEmpty) FadeIn(child: _NothingToConfirm(captureOn: s.captureEnabled && !s.captureStalled)),
+                        if (saved.isNotEmpty) _Today(today, saved, key: const ValueKey('today')),
                       ],
                     ),
                   ),
@@ -146,7 +167,7 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
           ),
-          const QuickEntryBar(),
+          QuickEntryBar(mode: _entryMode),
         ],
       ),
     );
@@ -202,25 +223,107 @@ class _SlipsState extends State<_Slips> {
   }
 }
 
+/// Kept short so what was saved today shows without scrolling.
 class _NothingToConfirm extends StatelessWidget {
   final bool captureOn;
   const _NothingToConfirm({required this.captureOn});
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final k = KiraColors.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 20, 4, 0),
-      child: Column(
+      padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Nothing to confirm', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 4),
-          Text(
-            captureOn
-                ? 'Payments from your bank and e-wallet apps show up here for you to check.'
-                : 'Type what you spent below, like "nasi lemak 5".',
-            style: t.bodyMedium?.copyWith(color: KiraColors.of(context).muted),
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(Icons.check_circle_outline, size: 20, color: k.muted),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Nothing to confirm', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink)),
+                const SizedBox(height: 2),
+                Text(
+                  captureOn
+                      ? 'Payments from your bank and e-wallet apps show up here for you to check.'
+                      : 'Type what you spent below, like "nasi lemak 5".',
+                  style: TextStyle(fontSize: 13, height: 1.35, color: k.muted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What was saved today, newest first, as the same rows History shows: tap to fix, swipe to delete.
+/// Saving a slip no longer makes it vanish; it lands here.
+class _Today extends StatelessWidget {
+  final String date;
+  final List<Expense> records;
+  const _Today(this.date, this.records, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final k = KiraColors.of(context);
+    var out = 0.0, inn = 0.0;
+    for (final e in records) {
+      e.direction == Direction.moneyIn ? inn += e.amount : out += e.amount;
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: 12,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(dayHeading(date), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: k.ink)),
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (inn > 0) ...[
+                        Text('+ ${plainMoney(money(inn))}', style: amountStyle(15, color: k.moneyIn, weight: FontWeight.w600)),
+                        const SizedBox(width: 10),
+                      ],
+                      if (out > 0)
+                        Text(plainMoney(money(out)), style: amountStyle(15, color: k.muted, weight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Material(
+            color: k.sheet,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: k.rule),
+            ),
+            child: Column(
+              children: [
+                for (final (i, e) in records.indexed) ...[
+                  if (i > 0) Divider(height: 1, indent: 74, color: k.rule.withValues(alpha: 0.6)),
+                  LedgerRow(e, key: ValueKey('today-${e.id}')),
+                ],
+              ],
+            ),
           ),
         ],
       ),

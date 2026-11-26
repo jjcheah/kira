@@ -204,6 +204,27 @@ class AppState extends ChangeNotifier {
     return message;
   }
 
+  /// Puts [e] in To confirm again for today: same name, amount, type and payment.
+  Future<void> again(Expense e) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final item = PendingItem(
+      id: newId(),
+      amount: e.amount,
+      item: e.item,
+      category: e.category,
+      suggested: e.category,
+      payment: e.payment,
+      date: isoDay(DateTime.now()),
+      source: Source.quick,
+      startedAt: now,
+      capturedAt: now,
+      direction: e.direction,
+    );
+    pending.add(item);
+    await db.upsertPending(item);
+    notifyListeners();
+  }
+
   // ---------- confirm inbox ----------
   /// Saves a confirmed item. Returns an error message, or null on success.
   Future<String?> confirm(PendingItem p) async {

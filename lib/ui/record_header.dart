@@ -17,7 +17,10 @@ import 'motion.dart';
 class RecordHeader extends StatelessWidget {
   final VoidCallback? onOpenHistory;
   final VoidCallback? onOpenForecast;
-  const RecordHeader({super.key, this.onOpenHistory, this.onOpenForecast});
+
+  /// Starts typing money in; the "Add money in" button calls it before any money in is recorded.
+  final VoidCallback? onAddMoneyIn;
+  const RecordHeader({super.key, this.onOpenHistory, this.onOpenForecast, this.onAddMoneyIn});
 
   @override
   Widget build(BuildContext context) {
@@ -54,8 +57,14 @@ class RecordHeader extends StatelessWidget {
                     style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: white),
                   ),
                   const SizedBox(width: 12),
-                  const Spacer(),
-                  if (s.captureEnabled && !s.captureStalled) Flexible(flex: 6, child: _CapturePill(dot: k.mint)),
+                  Expanded(
+                    child: s.captureEnabled && !s.captureStalled
+                        ? Align(
+                            alignment: Alignment.centerRight,
+                            child: FittedBox(fit: BoxFit.scaleDown, child: _CapturePill(bolt: k.mint)),
+                          )
+                        : const SizedBox(),
+                  ),
                 ],
               ),
             ),
@@ -91,10 +100,29 @@ class RecordHeader extends StatelessWidget {
                         ),
                         const SizedBox(height: 12),
                         if (noIn)
-                          Text(
-                            'Add your salary or other money in to see what is left.',
-                            key: const ValueKey('add-money-in-hint'),
-                            style: TextStyle(fontSize: 14, height: 1.35, color: soft),
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              FilledButton.icon(
+                                key: const ValueKey('add-money-in'),
+                                onPressed: onAddMoneyIn,
+                                icon: const Icon(Icons.add, size: 18),
+                                label: const Text('Add money in'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: k.mint,
+                                  foregroundColor: const Color(0xFF0F3B2E),
+                                  minimumSize: const Size(0, 44),
+                                  padding: const EdgeInsets.fromLTRB(14, 0, 18, 0),
+                                  textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                              Text(
+                                'to see what is left this month',
+                                style: TextStyle(fontSize: 13, height: 1.3, color: soft),
+                              ),
+                            ],
                           )
                         else
                           _InOut(moneyIn: totals.moneyIn, moneyOut: totals.moneyOut, mint: k.mint),
@@ -200,37 +228,37 @@ class RecordHeader extends StatelessWidget {
   }
 }
 
+/// A small "⚡ Auto on" next to the name: capture is working. The bolt is the same one that
+/// marks records read from a notification, so it teaches what that bolt means.
 class _CapturePill extends StatelessWidget {
-  final Color dot;
-  const _CapturePill({required this.dot});
+  final Color bolt;
+  const _CapturePill({required this.bolt});
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 8),
-            const Flexible(
-              child: Text(
-                'Reading payment notifications',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Colors.white),
+    return Tooltip(
+      message: 'Kira is reading payment notifications',
+      child: Semantics(
+        key: const ValueKey('capture-pill'),
+        label: 'Automatic capture on. Kira is reading payment notifications.',
+        excludeSemantics: true,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.bolt, size: 15, color: bolt),
+              const SizedBox(width: 3),
+              Text(
+                'Auto on',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white.withValues(alpha: 0.92)),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

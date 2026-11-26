@@ -94,7 +94,7 @@ class KiraColors extends ThemeExtension<KiraColors> {
   );
 
   static const dark = KiraColors(
-    header: Color(0xFF0B5E4C),
+    header: Color(0xFF0C4537),
     mint: Color(0xFF8EF0B8),
     moneyIn: Color(0xFF7FDCA4),
     ink: Color(0xFFE4ECE8),

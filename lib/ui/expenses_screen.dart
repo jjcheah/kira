@@ -95,7 +95,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           if (!_searching)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 6, 20, 18),
-              child: _Totals(totals: monthTotals(all)),
+              child: _Totals(
+                totals: monthTotals(all),
+                anyAuto: all.any((e) => e.source == Source.notification),
+              ),
             ),
           Expanded(
             child: DecoratedBox(
@@ -119,7 +122,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     _DayHeading(date: g.key, records: g.value),
                     for (final (i, e) in g.value.indexed) ...[
                       if (i > 0) Divider(height: 1, indent: 74, color: k.rule.withValues(alpha: 0.6)),
-                      SlipMotion(key: ValueKey('row-${e.id}'), enter: fresh.contains(e.id), child: _LedgerRow(e)),
+                      SlipMotion(key: ValueKey('row-${e.id}'), enter: fresh.contains(e.id), child: LedgerRow(e)),
                     ],
                   ],
                 ],
@@ -133,9 +136,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 }
 
 /// In, Out and Left side by side, each under a short rule in its bar colour.
+/// In, Out and Left, then one bar for the month's money in: the ink part went out, the
+/// kunyit part is left. Over budget, the bar is all ink. With no money in there is no bar.
 class _Totals extends StatelessWidget {
   final MonthTotals totals;
-  const _Totals({required this.totals});
+
+  /// Some record this month came from a notification, so explain the bolt.
+  final bool anyAuto;
+  const _Totals({required this.totals, this.anyAuto = false});
 
   @override
   Widget build(BuildContext context) {
@@ -143,45 +151,96 @@ class _Totals extends StatelessWidget {
     // Before any money in is recorded there is nothing to be over, so Left stays blank.
     final noIn = totals.moneyIn < 0.005;
     final over = !noIn && totals.left <= -0.005;
+    Widget swatch(Color c) => Container(
+          width: 9,
+          height: 9,
+          margin: const EdgeInsets.only(right: 6),
+          decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2)),
+        );
     // Each figure rolls to its new value; null shows a dash (nothing to work out yet).
-    Widget column(String label, double? value, String Function(double) show, Color rule, Color color) => Expanded(
-      child: Container(
-        padding: const EdgeInsets.only(top: 8),
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: rule, width: 4)),
-        ),
-        child: Column(
+    Widget column(String label, double? value, String Function(double) show, Color color, {Color? dot}) => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  if (dot != null) swatch(dot),
+                  Flexible(child: Text(label, style: TextStyle(fontSize: 13, color: k.muted))),
+                ],
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: value == null
+                    ? Text('–', maxLines: 1, style: amountStyle(23, color: color))
+                    : CountTo(
+                        value,
+                        builder: (context, v) => Text(show(v), maxLines: 1, style: amountStyle(23, color: color)),
+                      ),
+              ),
+            ],
+          ),
+        );
+    final spent = noIn ? 0.0 : (totals.moneyOut / totals.moneyIn).clamp(0.0, 1.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: TextStyle(fontSize: 13, color: k.muted)),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: value == null
-                  ? Text('–', maxLines: 1, style: amountStyle(23, color: color))
-                  : CountTo(
-                      value,
-                      builder: (context, v) => Text(show(v), maxLines: 1, style: amountStyle(23, color: color)),
-                    ),
+            column('In', totals.moneyIn, (v) => '+ ${plainMoney(money(v))}', k.moneyIn),
+            const SizedBox(width: 12),
+            column('Out', totals.moneyOut, (v) => plainMoney(money(v)), k.ink, dot: noIn ? null : k.ink),
+            const SizedBox(width: 12),
+            column(
+              over ? 'Over' : 'Left',
+              noIn ? null : totals.left.abs() < 0.005 ? 0 : totals.left.abs(),
+              (v) => over ? '− ${plainMoney(money(v))}' : plainMoney(money(v)),
+              noIn ? k.muted : over ? k.cili : k.ink,
+              dot: noIn || over ? null : k.kunyit,
             ),
           ],
         ),
-      ),
-    );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        column('In', totals.moneyIn, (v) => '+ ${plainMoney(money(v))}', k.mint, k.moneyIn),
-        const SizedBox(width: 12),
-        column('Out', totals.moneyOut, (v) => plainMoney(money(v)), k.ink, k.ink),
-        const SizedBox(width: 12),
-        column(
-          over ? 'Over' : 'Left',
-          noIn ? null : totals.left.abs() < 0.005 ? 0 : totals.left.abs(),
-          (v) => over ? '− ${plainMoney(money(v))}' : plainMoney(money(v)),
-          k.kunyit,
-          noIn ? k.muted : over ? k.cili : k.ink,
-        ),
+        if (!noIn)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Semantics(
+              key: const ValueKey('month-bar'),
+              label: over
+                  ? 'Spent more than came in'
+                  : 'Spent ${(spent * 100).round()} percent of what came in',
+              excludeSemantics: true,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: SizedBox(
+                  height: 10,
+                  child: GrowTo(
+                    spent,
+                    builder: (context, v) => Row(
+                      children: [
+                        if (v > 0) Expanded(flex: (v * 1000).round(), child: ColoredBox(color: k.ink)),
+                        if (v < 1) Expanded(flex: ((1 - v) * 1000).round(), child: ColoredBox(color: k.kunyit)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (anyAuto)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Row(
+              key: const ValueKey('bolt-note'),
+              children: [
+                Icon(Icons.bolt, size: 14, color: k.muted),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text('Read from a payment notification', style: TextStyle(fontSize: 12, color: k.muted)),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -250,9 +309,9 @@ class _DayHeading extends StatelessWidget {
 
 /// One saved record: a neutral category tile, what and how it was paid (a bolt when Kira
 /// read it from a notification), the amount without "RM". Tap to edit, swipe to delete.
-class _LedgerRow extends StatelessWidget {
+class LedgerRow extends StatelessWidget {
   final Expense e;
-  const _LedgerRow(this.e);
+  const LedgerRow(this.e, {super.key});
 
   @override
   Widget build(BuildContext context) {
