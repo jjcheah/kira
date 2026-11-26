@@ -144,6 +144,9 @@ void main() {
       expectMerchant('Payment of RM30.00 to Tealive successful', 'Tealive');
       expectMerchant('Pembayaran RM 8.00 kepada Mydin berjaya.', 'Mydin');
       expectMerchant('Pembayaran RM 8.00 kepada Mydin telah berjaya.', 'Mydin');
+      // Real CIMB OCTO alert, 19 Nov 2026.
+      expectMerchant('CIMB: FPX Payment RM1.00 to Shopee MarketPlace accepted on 19-Nov-2026, 14:28:05.', 'Shopee MarketPlace');
+      expect(withoutStatusWords('Shopee MarketPlace accepted'), 'Shopee MarketPlace');
     });
 
     test('bank card transaction', () {
@@ -324,6 +327,62 @@ void main() {
       test('an order number is not a merchant either', () {
         final r = reader.read(n('com.shopee.my', 'Payment', 'You have paid RM45.90 for order 2311ABCDEF.'));
         expect(r.item, 'Shopee');
+      });
+    });
+
+    // Real notifications from the capture log on the phone (16–24 Nov 2026), names removed.
+    // Apps that don't handle money must say money moved; an amount and "salary" or
+    // "purchase" is not enough.
+    group('apps that are not banks or e-wallets', () {
+      const gmail = 'com.google.android.gm';
+
+      test('job alerts, offers and reminders are not payments', () {
+        void expectNone(String pkg, String title, String text) =>
+            expect(reader.read(n(pkg, title, text)).kind, NotificationKind.notPayment, reason: text);
+
+        expectNone(gmail, 'LiNa Recommendations',
+            'Software Engineer [Very strong applicant] + 11 new jobs - Job Alert from Jobstreet.com\n'
+            'Software Engineer\nVery strong applicant\nIpoh, Perak\nRM 2,500 – RM 3,500 per month\nProfile salary match\n'
+            'Competitive salary, attractive commission scheme and annual salary review');
+        expectNone('com.instagram.barcelona', 'ajobthingcom · New',
+            '🇲🇾 DATA ROLES SALARY GUIDE 📊\n1. Data Analyst (Junior) — RM3,500–RM5,500');
+        expectNone('com.mcdonalds.mobileapp', "TODAY'S THE DAY! 🍗 ",
+            "IT'S GO TIME! 🍗 5 pieces of Ayam Goreng McD™ for just RM20 with any McValue™ Meal purchase. "
+            'ONE DAY ONLY! Visit your nearest McD outlet now!');
+        expectNone('com.mcdonalds.mobileapp', "🥲 Hold On...You'll skip this?",
+            'A min. spend of RM10 per order is your best chance at unlocking more Mekdi Superfans rewards next month. Order now!');
+        expectNone(gmail, 'Google Play',
+            'Your trial for Google One will end on Nov 27, 2026\n'
+            "You'll be automatically charged as described below to the payment method provided unless you cancel before then.\n"
+            'Next payment\nRM 97.99/month\nPayment date\nNov 27, 2026');
+        expectNone(gmail, 'Spotify',
+            'Stay in the moment. Get 3 months of Premium for MYR 9.50.\nIndividual plan only. Offer ends December 31, 2026. '
+            'MYR 17.50/month after.');
+      });
+
+      test('a receipt or bank alert by email is still a payment', () {
+        final mcd = reader.read(n(gmail, "McDonald's Account Servi.",
+            "Your payment is successful!\nThank you for your order.\nRestaurant:\nMcDonald's Jalan Gopeng DT\nTotal:\nRM 32.90"));
+        expect((mcd.kind, mcd.amount), (NotificationKind.spending, 32.9));
+        final cimb = reader.read(n(gmail, 'CIMB OCTO',
+            'Transaction Alert\nCIMB: FPX Payment RM1.00 to Shopee MarketPlace accepted on 19-Nov-2026, 14:28:05.'));
+        expect((cimb.kind, cimb.amount), (NotificationKind.spending, 1.0));
+      });
+
+      test('money in needs wording that money arrived', () {
+        final r = reader.read(n(gmail, 'Bank', 'RM100.00 has been credited to your account from AHMAD.'));
+        expect((r.kind, r.direction, r.amount), (NotificationKind.incoming, Direction.moneyIn, 100.0));
+      });
+
+      // Malaysian SMS start with the cost of the message, "RM0".
+      test('the RM0 at the start of an SMS is not the amount', () {
+        final r = reader.read(n('com.google.android.apps.messaging', '66300',
+            'RM0 MAYBANK: Your account has been debited RM50.00 for payment to TNB on 24/11.'));
+        expect((r.kind, r.amount), (NotificationKind.spending, 50.0));
+        expect(
+            reader.read(n('com.google.android.apps.messaging', '28140',
+                'RM0 UMobile: Upgrade your home internet to ULTRA Home 5G and enjoy 3 months FREE, saving RM204! T&C apply')).kind,
+            NotificationKind.notPayment);
       });
     });
 

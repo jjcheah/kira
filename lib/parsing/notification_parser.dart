@@ -112,6 +112,48 @@ String appName(String package, String reported) {
 
 final _amountRe = RegExp(r'(?:RM|MYR)\s?([\d,]+(?:\.\d{1,2})?)', caseSensitive: false);
 
+/// Package or label words of banks and e-wallets. Their alerts are trusted on
+/// ordinary payment words; other apps (email, chat, shops, social) mention RM in
+/// offers and job ads all day, so they must say plainly that money moved.
+const _moneyAppWords = [
+  'bank', 'pay', 'wallet', 'tngdigital', 'grabtaxi', 'shopee', 'boost', 'maybank', 'm2u', 'cimb', 'rhb',
+  'hongleong', 'ambank', 'affin', 'alliance', 'bsn', 'muamalat', 'rakyat', 'ocbc', 'uob', 'hsbc', 'setel',
+];
+
+bool isMoneyApp(String package, String label) {
+  final p = package.toLowerCase();
+  final l = label.toLowerCase();
+  return _moneyAppWords.any(p.contains) || ['bank', 'pay', 'wallet'].any(l.contains);
+}
+
+/// Wording that says money left, for apps that are not banks or e-wallets.
+/// Not "you'll be charged" or "any meal purchase": those are reminders and offers.
+final _paidClearly = RegExp(
+  r"\byou(?:'ve| have)? (?:paid|spent|been charged)\b"
+  r'|\b(?:has|have) been (?:paid|charged|debited|deducted)\b'
+  r'|\bwas (?:charged|debited|deducted|paid)\b'
+  r'|\bdebited (?:from|rm|myr)|\bdeducted from\b|\bcharged to your\b'
+  r'|\bpayment (?:is |was |has been )?(?:successful|completed|approved|accepted)\b'
+  r'|\bsuccessful(?:ly)? (?:paid|payment|purchase|transaction)\b'
+  r'|\breceived your payment\b|\btransaction alert\b|\bfpx payment\b|\bpurchase of (?:rm|myr)'
+  r'|\bpembayaran\b.{0,60}\bberjaya\b|\btelah (?:dibayar|ditolak|didebitkan)\b|\btelah membayar\b',
+);
+
+/// Wording that says money arrived, for apps that are not banks or e-wallets.
+/// "Salary" or "rewards" alone is a job ad or a loyalty offer.
+final _receivedClearly = RegExp(
+  r"\byou(?:'ve| have)? received\b|\breceived (?:rm|myr|from)\b|\b(?:has|have) been (?:credited|refunded)\b"
+  r'|\bcredited (?:to|into)\b|\brefund of (?:rm|myr)|\btransferred to you\b|\bdikreditkan\b|\badded to your\b',
+);
+
+/// The first amount above zero. Malaysian SMS start with their own cost, "RM0".
+RegExpMatch? _firstAmount(String body) {
+  for (final m in _amountRe.allMatches(body)) {
+    if ((double.tryParse(m[1]!.replaceAll(',', '')) ?? 0) > 0) return m;
+  }
+  return null;
+}
+
 /// Money coming in. Recorded as money in, not spending.
 const _incoming = [
   'received', 'you have received', 'credited', 'refund', 'refunded', 'cashback',
@@ -171,24 +213,22 @@ class NotificationParser {
   NotificationReading read(RawNotification n) {
     final body = n.combined;
     final lower = body.toLowerCase();
-    final m = _amountRe.firstMatch(body);
+    final m = _firstAmount(body);
     if (m == null) return const NotificationReading(kind: NotificationKind.notPayment);
-    final amount = double.tryParse(m[1]!.replaceAll(',', ''));
-    if (amount == null || amount <= 0) {
-      return const NotificationReading(kind: NotificationKind.notPayment);
-    }
+    final amount = double.parse(m[1]!.replaceAll(',', ''));
+    final strict = !isMoneyApp(n.package, n.app);
 
     // "Terima kasih" is thank you, not "receive". The sender's own reference can say anything.
     final cue = lower.replaceAll('terima kasih', ' ');
     final head = cue.split(RegExp(r'\b(?:ref|reference|rujukan)\b')).first;
     final paidOut = _hasAny(head, _paidOut) || (_hasAny(head, _paymentWords) && !_hasAny(head, _sentBy));
-    if (_hasAny(cue, _incoming) && !paidOut) {
+    if (_hasAny(cue, _incoming) && !paidOut && (!strict || _receivedClearly.hasMatch(cue))) {
       if (_hasAny(cue, _notMoney) || (_hasAny(lower, _promo) && !_hasAny(lower, _arrived))) {
         return const NotificationReading(kind: NotificationKind.notPayment);
       }
       return _incomingReading(n, body, lower, amount);
     }
-    if (!_hasAny(lower, _outgoing) || _hasAny(lower, _hold)) {
+    if (!_hasAny(lower, _outgoing) || _hasAny(lower, _hold) || (strict && !_paidClearly.hasMatch(lower))) {
       return const NotificationReading(kind: NotificationKind.notPayment);
     }
     if (_hasAny(lower, _promo) && !_hasAny(lower, ['paid', 'debited', 'pembayaran', 'successful', 'berjaya'])) {
@@ -264,7 +304,7 @@ class NotificationParser {
     if (m == null) return null;
     var s = m[1]!;
     s = s.split(RegExp(
-      r'\s+(?:on|using|via|with|ref|from|dengan|pada|melalui|is|was|has|successfully|successful|berjaya|telah)\b',
+      r'\s+(?:on|using|via|with|ref|from|dengan|pada|melalui|is|was|has|successfully|successful|accepted|berjaya|telah)\b',
       caseSensitive: false,
     )).first;
     s = s.replaceAll(_amountRe, '').trim();
@@ -289,7 +329,7 @@ class NotificationParser {
 /// A merchant name without the status words older versions kept at its end:
 /// "ZUS Coffee successfully" becomes "ZUS Coffee", "Mydin telah berjaya" becomes "Mydin".
 String withoutStatusWords(String name) {
-  final tail = RegExp(r'\s+(?:successfully|successful|berjaya|telah|is|was|has)$', caseSensitive: false);
+  final tail = RegExp(r'\s+(?:successfully|successful|accepted|berjaya|telah|is|was|has)$', caseSensitive: false);
   var s = name.trim();
   while (tail.hasMatch(s)) {
     s = s.replaceFirst(tail, '').trim();
