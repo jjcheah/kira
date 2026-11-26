@@ -9,6 +9,7 @@ import '../state/month_totals.dart';
 import '../util.dart';
 import 'app_scope.dart';
 import 'kira_theme.dart';
+import 'motion.dart';
 
 /// Top of the Record tab, on Kira teal: this month's In / Out / Left as bars, what is left in
 /// large figures, where the month is likely to end (tap to open Stats), and what was spent today
@@ -79,10 +80,13 @@ class RecordHeader extends StatelessWidget {
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
-                          child: _BigAmount(
+                          child: CountTo(
                             noIn ? totals.moneyOut : totals.left.abs(),
-                            key: const ValueKey('left-amount'),
-                            color: over ? k.coral : white,
+                            builder: (context, v) => _BigAmount(
+                              v,
+                              key: const ValueKey('left-amount'),
+                              color: over ? k.coral : white,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -160,10 +164,12 @@ class RecordHeader extends StatelessWidget {
                               children: [
                                 const Text('Spent today', style: TextStyle(fontSize: 15, color: white)),
                                 if (waitingToday >= 0.005)
-                                  Text(
-                                    '${plainMoney(money(waitingToday))} more to confirm',
-                                    key: const ValueKey('waiting-today'),
-                                    style: TextStyle(fontSize: 13, color: soft),
+                                  FadeIn(
+                                    child: Text(
+                                      '${plainMoney(money(waitingToday))} more to confirm',
+                                      key: const ValueKey('waiting-today'),
+                                      style: TextStyle(fontSize: 13, color: soft),
+                                    ),
                                   ),
                               ],
                             ),
@@ -173,7 +179,10 @@ class RecordHeader extends StatelessWidget {
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerRight,
-                              child: Text(money(spentToday), style: amountStyle(19, color: white)),
+                              child: CountTo(
+                                spentToday,
+                                builder: (context, v) => Text(money(v), style: amountStyle(19, color: white)),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 4),
@@ -268,24 +277,27 @@ class _InOut extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = TextStyle(fontSize: 14, color: Colors.white.withValues(alpha: 0.82));
-    Widget row(String name, String value, Color color) => Row(
+    Widget row(String name, double value, String sign, Color color) => Row(
       children: [
         Text(name, style: label),
         const SizedBox(width: 12),
         Expanded(
-          child: Text(
+          child: CountTo(
             value,
-            textAlign: TextAlign.right,
-            style: amountStyle(17, color: color, weight: FontWeight.w600),
+            builder: (context, v) => Text(
+              '$sign${plainMoney(money(v))}',
+              textAlign: TextAlign.right,
+              style: amountStyle(17, color: color, weight: FontWeight.w600),
+            ),
           ),
         ),
       ],
     );
     return Column(
       children: [
-        row('In', '+ ${plainMoney(money(moneyIn))}', mint),
+        row('In', moneyIn, '+ ', mint),
         const SizedBox(height: 2),
-        row('Out', plainMoney(money(moneyOut)), Colors.white),
+        row('Out', moneyOut, '', Colors.white),
       ],
     );
   }
@@ -353,11 +365,15 @@ class _Bars extends StatelessWidget {
     );
   }
 
-  Widget _pill(double height, Color color) => height <= 0
-      ? const SizedBox.shrink()
-      : Container(
-          width: 22,
-          height: height,
-          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(11)),
-        );
+  /// A bar that grows from the baseline when the tab opens, and moves to each new height.
+  Widget _pill(double height, Color color) => GrowTo(
+        height,
+        builder: (context, h) => h <= 0.5
+            ? const SizedBox.shrink()
+            : Container(
+                width: 22,
+                height: h,
+                decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(min(11, h / 2))),
+              ),
+      );
 }

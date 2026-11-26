@@ -5,6 +5,7 @@ import 'ui/app_scope.dart';
 import 'ui/expenses_screen.dart';
 import 'ui/home_screen.dart';
 import 'ui/kira_theme.dart';
+import 'ui/motion.dart';
 import 'ui/onboarding_screen.dart';
 import 'ui/settings_screen.dart';
 import 'ui/stats_screen.dart';
@@ -53,8 +54,27 @@ class RootShell extends StatefulWidget {
   State<RootShell> createState() => _RootShellState();
 }
 
-class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
+class _RootShellState extends State<RootShell> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   int _tab = 0;
+
+  /// How often each tab has been opened; its bars grow again on each visit.
+  final _visits = [0, 0, 0, 0];
+
+  /// The opened tab fades in over the last one.
+  late final AnimationController _fade = AnimationController(vsync: this, value: 1);
+
+  void _open(int i) {
+    if (i == _tab) return;
+    setState(() {
+      _tab = i;
+      _visits[i]++;
+    });
+    final d = Motion.of(context, Motion.quick);
+    if (d > Duration.zero) {
+      _fade.duration = d;
+      _fade.forward(from: 0);
+    }
+  }
 
   /// Changed to open Stats afresh on this month, from the Record tab's forecast line.
   int _statsKey = 0;
@@ -69,6 +89,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _fade.dispose();
     super.dispose();
   }
 
@@ -87,30 +108,39 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     return Scaffold(
-      body: IndexedStack(
-        index: _tab,
-        children: [
-          HomeScreen(
-            onOpenHistory: () => setState(() => _tab = 1),
-            onOpenForecast: () => setState(() {
-              _tab = 2;
-              _statsKey++;
-            }),
-          ),
-          const ExpensesScreen(),
-          StatsScreen(key: ValueKey(_statsKey)),
-          const SettingsScreen(),
-        ],
+      body: FadeTransition(
+        opacity: CurvedAnimation(parent: _fade, curve: Curves.easeOut),
+        child: IndexedStack(
+          index: _tab,
+          children: [
+            for (final (i, tab) in [
+              HomeScreen(
+                onOpenHistory: () => _open(1),
+                onOpenForecast: () {
+                  _statsKey++;
+                  _open(2);
+                },
+              ),
+              const ExpensesScreen(),
+              StatsScreen(key: ValueKey(_statsKey)),
+              const SettingsScreen(),
+            ].indexed)
+              TabVisit(visits: _visits[i], child: tab),
+          ],
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        onDestinationSelected: _open,
         destinations: [
           NavigationDestination(
-            icon: Badge(
-              isLabelVisible: s.pending.isNotEmpty,
-              label: Text('${s.pending.length}'),
-              child: const Icon(Icons.bolt_outlined),
+            icon: PopOnIncrease(
+              count: s.pending.length,
+              child: Badge(
+                isLabelVisible: s.pending.isNotEmpty,
+                label: Text('${s.pending.length}'),
+                child: const Icon(Icons.bolt_outlined),
+              ),
             ),
             selectedIcon: const Icon(Icons.bolt),
             label: 'Record',

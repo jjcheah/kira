@@ -7,6 +7,7 @@ import '../state/spending_stats.dart';
 import '../util.dart';
 import 'app_scope.dart';
 import 'kira_theme.dart';
+import 'motion.dart';
 
 /// The Stats tab: how much was spent each month, and on what. Money out only.
 /// Category colours are used here and nowhere else.
@@ -116,7 +117,10 @@ class _StatsScreenState extends State<StatsScreen> {
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: Text(money(month.moneyOut), style: amountStyle(36, color: k.ink)),
+                      child: CountTo(
+                        month.moneyOut,
+                        builder: (context, v) => Text(money(v), style: amountStyle(36, color: k.ink)),
+                      ),
                     ),
                     if (isCurrent && ahead != null)
                       Text(
@@ -221,12 +225,17 @@ class _MonthBars extends StatelessWidget {
                       // Where this month is likely to end, as a dashed outline above what's spent.
                       if (ahead)
                         CustomPaint(size: Size(28, hLikely), painter: _DashedOutline(k.muted)),
-                      Container(
-                        width: 28,
-                        height: h,
-                        decoration: BoxDecoration(
-                          color: isSel ? primary : k.barIdle,
-                          borderRadius: BorderRadius.circular(14),
+                      // Grows from the baseline each time Stats opens; the colour moves to the picked month.
+                      GrowTo(
+                        h,
+                        builder: (context, gh) => AnimatedContainer(
+                          duration: Motion.of(context, Motion.quick),
+                          width: 28,
+                          height: gh,
+                          decoration: BoxDecoration(
+                            color: isSel ? primary : k.barIdle,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                       ),
                     ],
@@ -541,10 +550,13 @@ class _TypeRow extends StatelessWidget {
                     Positioned(
                       left: 0,
                       top: 3,
-                      child: Container(
-                        width: box.maxWidth * share(amount),
-                        height: 6,
-                        decoration: BoxDecoration(color: cat.color, borderRadius: BorderRadius.circular(3)),
+                      child: GrowTo(
+                        box.maxWidth * share(amount),
+                        builder: (context, w) => Container(
+                          width: w,
+                          height: 6,
+                          decoration: BoxDecoration(color: cat.color, borderRadius: BorderRadius.circular(3)),
+                        ),
                       ),
                     ),
                     if ((usual ?? 0) > 0.005)

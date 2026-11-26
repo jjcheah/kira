@@ -182,6 +182,11 @@ ThemeData kiraTheme(Brightness b) {
     textTheme: text,
     scaffoldBackgroundColor: k.paper,
     extensions: [k],
+    // Pages such as the capture log slide in the way Android's own settings do, and follow
+    // the back gesture.
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+    }),
     appBarTheme: AppBarTheme(
       backgroundColor: k.paper,
       surfaceTintColor: Colors.transparent,

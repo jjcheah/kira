@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../models.dart';
@@ -6,6 +7,7 @@ import '../state/app_state.dart';
 import '../util.dart';
 import 'app_scope.dart';
 import 'kira_theme.dart';
+import 'motion.dart';
 
 /// One item in the confirm inbox: everything pre-filled, one tap to save.
 /// Short by default; tap it to open the full form. Opens as the form when there is no amount.
@@ -63,6 +65,7 @@ class _ConfirmCardState extends State<ConfirmCard> {
       messenger.showSnackBar(SnackBar(content: Text(err)));
       return;
     }
+    HapticFeedback.lightImpact();
     final t = entrySeconds(p);
     final secs = t != null && t > 0 ? ' in ${t.toStringAsFixed(1)} s' : '';
     messenger.showSnackBar(SnackBar(
@@ -150,7 +153,7 @@ class _ConfirmCardState extends State<ConfirmCard> {
         border: Border.all(color: _editing ? c.primary : k.rule, width: _editing ? 1.5 : 1),
       ),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-      child: _editing ? _form(c, t, source, note, buttons) : _short(k, note, buttons),
+      child: _body(c, t, source, note, buttons, k),
     );
   }
 
@@ -166,6 +169,30 @@ class _ConfirmCardState extends State<ConfirmCard> {
 
   /// The slip: what and how much, the category and payment as tags, where it came from,
   /// the note, the buttons. Tap the top to edit.
+  /// The short card or the form. Opening and closing the form, the card grows or shrinks
+  /// smoothly as the content fades across; with Remove animations on, it simply swaps (an
+  /// AnimatedSize with no duration trips over itself in layout).
+  Widget _body(ColorScheme c, TextTheme t, String source, Widget? note, Widget buttons, KiraColors k) {
+    final body = _editing
+        ? KeyedSubtree(key: const ValueKey('form'), child: _form(c, t, source, note, buttons))
+        : KeyedSubtree(key: const ValueKey('short'), child: _short(k, note, buttons));
+    final grow = Motion.of(context, Motion.medium);
+    if (grow == Duration.zero) return body;
+    return AnimatedSize(
+      duration: grow,
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: Motion.quick,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topCenter,
+          children: [...previous.map((w) => Positioned(left: 0, right: 0, top: 0, child: w)), ?current],
+        ),
+        child: body,
+      ),
+    );
+  }
+
   Widget _short(KiraColors k, Widget? note, Widget buttons) {
     final cat = categoryOf(p.category);
     final amount = p.amount == null

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,6 +8,7 @@ import 'app_scope.dart';
 import 'confirm_card.dart';
 import 'keep_running_screen.dart';
 import 'kira_theme.dart';
+import 'motion.dart';
 import 'quick_entry_bar.dart';
 import 'record_header.dart';
 
@@ -122,6 +125,7 @@ class HomeScreen extends StatelessWidget {
                                     for (final p in ready) {
                                       if (await s.confirm(p) == null) saved++;
                                     }
+                                    if (saved > 0) HapticFeedback.lightImpact();
                                     if (!context.mounted) return;
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(content: Text('Saved $saved record${saved == 1 ? '' : 's'}')),
@@ -132,12 +136,9 @@ class HomeScreen extends StatelessWidget {
                             ],
                           ),
                           const SizedBox(height: 8),
-                          for (final p in pending) ...[
-                            ConfirmCard(key: ValueKey(p.id), item: p),
-                            const SizedBox(height: 10),
-                          ],
                         ],
-                        if (pending.isEmpty) _NothingToConfirm(captureOn: s.captureEnabled && !s.captureStalled),
+                        _Slips(pending, key: const ValueKey('slips')),
+                        if (pending.isEmpty) FadeIn(child: _NothingToConfirm(captureOn: s.captureEnabled && !s.captureStalled)),
                       ],
                     ),
                   ),
@@ -148,6 +149,55 @@ class HomeScreen extends StatelessWidget {
           const QuickEntryBar(),
         ],
       ),
+    );
+  }
+}
+
+/// The slips to confirm. A new one slides down into place; a saved or discarded one slides
+/// away to the side while the rest close the gap. Slips already here when the app opens stay still.
+class _Slips extends StatefulWidget {
+  final List<PendingItem> items;
+  const _Slips(this.items, {super.key});
+  @override
+  State<_Slips> createState() => _SlipsState();
+}
+
+class _SlipsState extends State<_Slips> {
+  /// What is on screen, in order: the current slips and any still sliding away.
+  late List<({PendingItem item, bool leaving, bool enter})> _shown = [
+    for (final p in widget.items) (item: p, leaving: false, enter: false),
+  ];
+
+  @override
+  void didUpdateWidget(_Slips old) {
+    super.didUpdateWidget(old);
+    final now = {for (final p in widget.items) p.id};
+    final before = {for (final e in _shown) e.item.id};
+    final next = [for (final p in widget.items) (item: p, leaving: false, enter: !before.contains(p.id))];
+    // Keep each slip that has gone where it was, sliding away.
+    for (final (i, e) in _shown.indexed) {
+      if (!now.contains(e.item.id)) next.insert(min(i, next.length), (item: e.item, leaving: true, enter: false));
+    }
+    _shown = next;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final e in _shown)
+          SlipMotion(
+            key: ValueKey('slip-${e.item.id}'),
+            enter: e.enter,
+            leaving: e.leaving,
+            onGone: () => setState(() => _shown.removeWhere((x) => x.item.id == e.item.id && x.leaving)),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: ConfirmCard(key: ValueKey(e.item.id), item: e.item),
+            ),
+          ),
+      ],
     );
   }
 }

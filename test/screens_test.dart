@@ -1,6 +1,7 @@
 // Taps through the real screens with a real database, the way a person would.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kira/ui/motion.dart';
 import 'package:kira/main.dart';
 import 'package:kira/models.dart';
 import 'package:kira/state/app_state.dart';
@@ -85,6 +86,27 @@ void main() {
         reason: 'no money in yet, so nothing to be over');
     expect(find.descendant(of: spent, matching: find.text('RM 5.00')), findsOneWidget);
     expect(find.byKey(const ValueKey('waiting-today')), findsNothing);
+  });
+
+  testWidgets('a saved slip slides away before it is gone; with Remove animations on, it goes at once', (tester) async {
+    await start(tester);
+    await type(tester, 'nasi lemak 5');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('Nasi lemak'), findsOneWidget, reason: 'still sliding away');
+    await tester.pumpAndSettle();
+    expect(find.text('Nasi lemak'), findsNothing);
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump(const Duration(seconds: 5)); // let the "Saved" note go
+    await tester.pumpAndSettle();
+    await type(tester, 'teh tarik 3');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Teh tarik'), findsNothing);
   });
 
   testWidgets('header with no money in: what was spent, no bars, and a hint; History leaves Left blank', (tester) async {
@@ -515,6 +537,31 @@ void main() {
     expect(find.text('Transport'), findsOneWidget);
     expect(find.text('Same as usual'), findsOneWidget);
     expect(find.text('Food & drinks'), findsNothing);
+  });
+
+  testWidgets('stats: the bars grow from nothing each time Stats opens', (tester) async {
+    final s = await start(tester);
+    final now = DateTime.now();
+    await tester.runAsync(() async {
+      await s.restoreExpense(Expense(
+        id: newId(), amount: 12.50, item: 'Lunch', category: 'food', payment: 'cash',
+        date: '${monthKey(now)}-01', createdAt: 1,
+      ));
+    });
+    double typeBar() => tester.getSize(find.descendant(of: find.byType(GrowTo), matching: find.byType(Container)).last).width;
+    double monthBar() => tester.getSize(find.descendant(of: find.byType(GrowTo), matching: find.byType(AnimatedContainer)).first).height;
+
+    for (var visit = 0; visit < 2; visit++) {
+      await tester.tap(find.text('Stats'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final (w, h) = (typeBar(), monthBar());
+      await tester.pumpAndSettle();
+      expect(w, lessThan(typeBar()), reason: 'visit $visit: the category bar is still growing');
+      expect(h, lessThan(monthBar()), reason: 'visit $visit: the month bar is still growing');
+      await tester.tap(find.text('Record'));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('stats: this month is forecast once there are two weeks of records', (tester) async {

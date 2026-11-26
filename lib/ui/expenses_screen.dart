@@ -7,6 +7,7 @@ import '../util.dart';
 import 'app_scope.dart';
 import 'expense_sheet.dart';
 import 'kira_theme.dart';
+import 'motion.dart';
 
 /// The History tab: the month's In, Out and Left, then every saved record as a ledger,
 /// grouped by day. Amounts here leave out "RM".
@@ -19,6 +20,12 @@ class ExpensesScreen extends StatefulWidget {
 class _ExpensesScreenState extends State<ExpensesScreen> {
   String _query = '';
   bool _searching = false;
+
+  /// The records on screen last time, and for which month and search. A record that was not
+  /// there before (a new one, or one brought back with Undo) slides into place; changing the
+  /// month or the search does not count.
+  Set<String> _shown = {};
+  String? _shownFor;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +46,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       groups.putIfAbsent(e.date, () => []).add(e);
     }
     final atLatest = s.month.compareTo(monthKey(DateTime.now())) >= 0;
+    final ids = {for (final e in list) e.id};
+    final view = '${s.month}|$q';
+    final fresh = view == _shownFor ? ids.difference(_shown) : const <String>{};
+    _shown = ids;
+    _shownFor = view;
 
     return Scaffold(
       appBar: AppBar(
@@ -107,7 +119,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     _DayHeading(date: g.key, records: g.value),
                     for (final (i, e) in g.value.indexed) ...[
                       if (i > 0) Divider(height: 1, indent: 74, color: k.rule.withValues(alpha: 0.6)),
-                      _LedgerRow(e),
+                      SlipMotion(key: ValueKey('row-${e.id}'), enter: fresh.contains(e.id), child: _LedgerRow(e)),
                     ],
                   ],
                 ],
@@ -131,7 +143,8 @@ class _Totals extends StatelessWidget {
     // Before any money in is recorded there is nothing to be over, so Left stays blank.
     final noIn = totals.moneyIn < 0.005;
     final over = !noIn && totals.left <= -0.005;
-    Widget column(String label, String value, Color rule, Color color) => Expanded(
+    // Each figure rolls to its new value; null shows a dash (nothing to work out yet).
+    Widget column(String label, double? value, String Function(double) show, Color rule, Color color) => Expanded(
       child: Container(
         padding: const EdgeInsets.only(top: 8),
         decoration: BoxDecoration(
@@ -144,7 +157,12 @@ class _Totals extends StatelessWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(value, maxLines: 1, style: amountStyle(23, color: color)),
+              child: value == null
+                  ? Text('–', maxLines: 1, style: amountStyle(23, color: color))
+                  : CountTo(
+                      value,
+                      builder: (context, v) => Text(show(v), maxLines: 1, style: amountStyle(23, color: color)),
+                    ),
             ),
           ],
         ),
@@ -153,17 +171,14 @@ class _Totals extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        column('In', '+ ${plainMoney(money(totals.moneyIn))}', k.mint, k.moneyIn),
+        column('In', totals.moneyIn, (v) => '+ ${plainMoney(money(v))}', k.mint, k.moneyIn),
         const SizedBox(width: 12),
-        column('Out', plainMoney(money(totals.moneyOut)), k.ink, k.ink),
+        column('Out', totals.moneyOut, (v) => plainMoney(money(v)), k.ink, k.ink),
         const SizedBox(width: 12),
         column(
           over ? 'Over' : 'Left',
-          noIn
-              ? '–'
-              : over
-                  ? '− ${plainMoney(money(-totals.left))}'
-                  : plainMoney(money(totals.left.abs() < 0.005 ? 0 : totals.left)),
+          noIn ? null : totals.left.abs() < 0.005 ? 0 : totals.left.abs(),
+          (v) => over ? '− ${plainMoney(money(v))}' : plainMoney(money(v)),
           k.kunyit,
           noIn ? k.muted : over ? k.cili : k.ink,
         ),
