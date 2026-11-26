@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../models.dart';
 import '../state/forecast.dart';
 import '../state/month_totals.dart';
 import '../util.dart';
@@ -25,7 +26,13 @@ class RecordHeader extends StatelessWidget {
     final month = DateFormat('MMMM').format(now);
     final totals = monthTotals(s.expensesIn(monthKey(now)));
     final spentToday = monthTotals(s.expenses.where((e) => e.date == isoDay(now))).moneyOut;
-    final over = totals.left <= -0.005;
+    // Payments from today still waiting in To confirm: not counted yet, but worth showing.
+    final waitingToday = s.pending
+        .where((p) => p.flag == Flag.none && p.direction == Direction.moneyOut && p.date == isoDay(now))
+        .fold(0.0, (sum, p) => sum + (p.amount ?? 0));
+    // Before any money in is recorded there is nothing to be over: show what was spent instead.
+    final noIn = totals.moneyIn < 0.005;
+    final over = !noIn && totals.left <= -0.005;
     final f = forecast(s.expenses, now);
     const white = Colors.white;
     final soft = white.withValues(alpha: 0.82);
@@ -56,24 +63,37 @@ class RecordHeader extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  _Bars(moneyIn: totals.moneyIn, moneyOut: totals.moneyOut, left: totals.left),
-                  const SizedBox(width: 22),
+                  if (!noIn) ...[
+                    _Bars(moneyIn: totals.moneyIn, moneyOut: totals.moneyOut, left: totals.left),
+                    const SizedBox(width: 22),
+                  ],
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          over ? 'Over budget in $month' : 'Left in $month',
+                          noIn ? 'Spent in $month' : over ? 'Overspent in $month' : 'Left in $month',
                           style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: soft),
                         ),
                         const SizedBox(height: 4),
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
-                          child: _BigAmount(totals.left.abs(), key: const ValueKey('left-amount'), color: over ? k.coral : white),
+                          child: _BigAmount(
+                            noIn ? totals.moneyOut : totals.left.abs(),
+                            key: const ValueKey('left-amount'),
+                            color: over ? k.coral : white,
+                          ),
                         ),
                         const SizedBox(height: 12),
-                        _InOut(moneyIn: totals.moneyIn, moneyOut: totals.moneyOut, mint: k.mint),
+                        if (noIn)
+                          Text(
+                            'Add your salary or other money in to see what is left.',
+                            key: const ValueKey('add-money-in-hint'),
+                            style: TextStyle(fontSize: 14, height: 1.35, color: soft),
+                          )
+                        else
+                          _InOut(moneyIn: totals.moneyIn, moneyOut: totals.moneyOut, mint: k.mint),
                         const SizedBox(height: 22),
                       ],
                     ),
@@ -120,7 +140,7 @@ class RecordHeader extends StatelessWidget {
                   ),
                 ),
               ),
-            if (s.expenses.isNotEmpty)
+            if (s.expenses.isNotEmpty || waitingToday >= 0.005)
               DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border(top: BorderSide(color: white.withValues(alpha: 0.2))),
@@ -134,8 +154,19 @@ class RecordHeader extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(20, 13, 14, 13),
                       child: LayoutBuilder(builder: (context, box) => Row(
                         children: [
-                          const Expanded(
-                            child: Text('Spent today', style: TextStyle(fontSize: 15, color: white)),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('Spent today', style: TextStyle(fontSize: 15, color: white)),
+                                if (waitingToday >= 0.005)
+                                  Text(
+                                    '${plainMoney(money(waitingToday))} more to confirm',
+                                    key: const ValueKey('waiting-today'),
+                                    style: TextStyle(fontSize: 13, color: soft),
+                                  ),
+                              ],
+                            ),
                           ),
                           ConstrainedBox(
                             constraints: BoxConstraints(maxWidth: box.maxWidth * 0.5),

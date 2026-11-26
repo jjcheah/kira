@@ -128,7 +128,9 @@ class _Totals extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = KiraColors.of(context);
-    final over = totals.left <= -0.005;
+    // Before any money in is recorded there is nothing to be over, so Left stays blank.
+    final noIn = totals.moneyIn < 0.005;
+    final over = !noIn && totals.left <= -0.005;
     Widget column(String label, String value, Color rule, Color color) => Expanded(
       child: Container(
         padding: const EdgeInsets.only(top: 8),
@@ -157,11 +159,13 @@ class _Totals extends StatelessWidget {
         const SizedBox(width: 12),
         column(
           over ? 'Over' : 'Left',
-          over
-              ? '− ${plainMoney(money(-totals.left))}'
-              : plainMoney(money(totals.left.abs() < 0.005 ? 0 : totals.left)),
+          noIn
+              ? '–'
+              : over
+                  ? '− ${plainMoney(money(-totals.left))}'
+                  : plainMoney(money(totals.left.abs() < 0.005 ? 0 : totals.left)),
           k.kunyit,
-          over ? k.cili : k.ink,
+          noIn ? k.muted : over ? k.cili : k.ink,
         ),
       ],
     );

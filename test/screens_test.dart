@@ -71,6 +71,9 @@ void main() {
     expect(find.text('To confirm'), findsOneWidget);
     expect(find.text('RM 5.00'), findsOneWidget);
     expect(find.text('Nasi lemak'), findsOneWidget);
+    final spent = find.byKey(const ValueKey('spent-today'));
+    expect(find.descendant(of: spent, matching: find.text('RM 0.00')), findsOneWidget);
+    expect(find.descendant(of: spent, matching: find.text('5.00 more to confirm')), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
@@ -78,9 +81,46 @@ void main() {
     expect(find.text('To confirm'), findsNothing);
     final header = find.byKey(const ValueKey('record-header'));
     final month = DateFormat('MMMM').format(DateTime.now());
-    expect(find.descendant(of: header, matching: find.text('Over budget in $month')), findsOneWidget);
-    final spent = find.byKey(const ValueKey('spent-today'));
+    expect(find.descendant(of: header, matching: find.text('Spent in $month')), findsOneWidget,
+        reason: 'no money in yet, so nothing to be over');
     expect(find.descendant(of: spent, matching: find.text('RM 5.00')), findsOneWidget);
+    expect(find.byKey(const ValueKey('waiting-today')), findsNothing);
+  });
+
+  testWidgets('header with no money in: what was spent, no bars, and a hint; History leaves Left blank', (tester) async {
+    final s = await start(tester);
+    await tester.runAsync(() => s.restoreExpense(Expense(
+        id: newId(), amount: 317.05, item: 'Groceries', category: 'groceries', payment: 'card', date: today, createdAt: 1)));
+    await tester.pumpAndSettle();
+    final header = find.byKey(const ValueKey('record-header'));
+    final month = DateFormat('MMMM').format(DateTime.now());
+    expect(find.descendant(of: header, matching: find.text('Spent in $month')), findsOneWidget);
+    expect(find.textContaining('Over'), findsNothing);
+    final amount = tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('left-amount')), matching: find.text('RM 317.05')));
+    expect((amount.textSpan! as TextSpan).children!.first.style?.color, Colors.white);
+    expect(find.byKey(const ValueKey('header-bars')), findsNothing);
+    expect(find.byKey(const ValueKey('add-money-in-hint')), findsOneWidget);
+
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.text('Over'), findsNothing);
+    expect(find.text('Left'), findsOneWidget);
+    expect(find.text('–'), findsOneWidget);
+  });
+
+  testWidgets('editing a payment card: the quick entry bar steps aside while the keyboard is up', (tester) async {
+    await start(tester);
+    await type(tester, 'nasi lemak 5');
+    await tester.tap(find.text('Nasi lemak'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextField, 'Nasi lemak'));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+    await tester.pumpAndSettle();
+    expect(entryField(), findsNothing);
+
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(entryField(), findsOneWidget, reason: 'keyboard closed');
   });
 
   testWidgets('with large text on a narrow phone, the card amount gets its own full-width row', (tester) async {
@@ -98,6 +138,9 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.5;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpAndSettle();
+    final list = find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.widgetWithText(TextField, 'Nasi lemak'), 200, scrollable: list);
+    await tester.pumpAndSettle();
     expect(amount().bottom, lessThan(what().top));
     expect(amount().width, what().width);
   });
@@ -113,6 +156,8 @@ void main() {
     // Newest card comes first, so the kopi card is further down.
     final list = find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first;
     await tester.scrollUntilVisible(find.text('RM 4.50'), 200, scrollable: list);
+    await tester.ensureVisible(find.text('RM 4.50'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('RM 4.50'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, '4.50'), '5.20');
@@ -233,15 +278,21 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2400); // 360 dp wide
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await tester.runAsync(() => s.restoreExpense(Expense(
-          id: newId(), amount: 1234.56, item: 'Rent', category: 'bills', payment: 'duitnow',
-          date: today, createdAt: 1,
-        )));
+    await tester.runAsync(() async {
+      await s.restoreExpense(Expense(
+          id: newId(), amount: 1000, item: 'Gaji', category: 'salary', payment: 'duitnow',
+          date: today, createdAt: 1, direction: Direction.moneyIn,
+        ));
+      await s.restoreExpense(Expense(
+          id: newId(), amount: 2234.56, item: 'Rent', category: 'bills', payment: 'duitnow',
+          date: today, createdAt: 2,
+        ));
+    });
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     final header = find.byKey(const ValueKey('record-header'));
     final month = DateFormat('MMMM').format(DateTime.now());
-    expect(find.descendant(of: header, matching: find.text('Over budget in $month')), findsOneWidget);
+    expect(find.descendant(of: header, matching: find.text('Overspent in $month')), findsOneWidget);
     final left = tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('left-amount')), matching: find.text('RM 1,234.56')));
     expect((left.textSpan! as TextSpan).children!.first.style?.color, KiraColors.light.coral);
   });

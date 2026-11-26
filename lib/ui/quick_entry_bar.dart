@@ -12,7 +12,7 @@ class QuickEntryBar extends StatefulWidget {
   State<QuickEntryBar> createState() => _QuickEntryBarState();
 }
 
-class _QuickEntryBarState extends State<QuickEntryBar> {
+class _QuickEntryBarState extends State<QuickEntryBar> with WidgetsBindingObserver {
   final _ctl = TextEditingController();
   final _focus = FocusNode();
   final _speech = SpeechToText();
@@ -23,7 +23,32 @@ class _QuickEntryBarState extends State<QuickEntryBar> {
   static const _examples = ['nasi lemak 5', 'Grab 18 ke office tng', 'kopi 4.50, roti canai 2', 'gaji 4500'];
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    FocusManager.instance.addListener(_relayout);
+  }
+
+  void _relayout() {
+    if (mounted) setState(() {});
+  }
+
+  // The keyboard opening or closing.
+  @override
+  void didChangeMetrics() => _relayout();
+
+  /// Typing in another box, such as a payment card being edited: step aside so the keyboard
+  /// leaves room for that card's fields and its Save button.
+  bool get _otherBoxTyping {
+    final f = FocusManager.instance.primaryFocus;
+    if (f == null || f == _focus || View.of(context).viewInsets.bottom <= 0) return false;
+    return f.context?.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    FocusManager.instance.removeListener(_relayout);
     _ctl.dispose();
     _focus.dispose();
     _speech.cancel();
@@ -100,6 +125,7 @@ class _QuickEntryBarState extends State<QuickEntryBar> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
+    if (_otherBoxTyping) return const SizedBox.shrink(key: ValueKey('quick-entry-hidden'));
     final k = KiraColors.of(context);
     final c = Theme.of(context).colorScheme;
     // Examples help at the start; after a few records they only take space.
