@@ -1,7 +1,9 @@
 package com.kiraapp.kira
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -21,7 +23,11 @@ class MainActivity : FlutterActivity() {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "isEnabled" -> result.success(listenerEnabled())
-                "isConnected" -> result.success(PaymentNotificationListener.hearing(this))
+                "isConnected" -> {
+                    val hearing = PaymentNotificationListener.hearing(this)
+                    if (hearing) CaptureCheck.clear(this)
+                    result.success(hearing)
+                }
                 "reconnect" -> reconnect(result)
                 "manufacturer" -> result.success(Build.MANUFACTURER ?: "")
                 "openSettings" -> {
@@ -41,6 +47,25 @@ class MainActivity : FlutterActivity() {
             }
         }
         CaptureBridge.channel = channel
+        CaptureCheck.schedule(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        askForAlerts()
+    }
+
+    /**
+     * Kira's background check can only warn about capture problems if it may post
+     * notifications (Android 13 and later ask). Asked once, after capture is set up.
+     */
+    private fun askForAlerts() {
+        if (Build.VERSION.SDK_INT < 33 || !listenerEnabled()) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences("kira_listener", MODE_PRIVATE)
+        if (prefs.getBoolean("askedAlerts", false)) return
+        prefs.edit().putBoolean("askedAlerts", true).apply()
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
     }
 
     override fun onDestroy() {
@@ -48,11 +73,7 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
-    private fun listenerEnabled(): Boolean {
-        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
-        val me = ComponentName(this, PaymentNotificationListener::class.java)
-        return enabled.split(":").any { ComponentName.unflattenFromString(it) == me }
-    }
+    private fun listenerEnabled() = PaymentNotificationListener.accessGranted(this)
 
     /**
      * Asks Android to bind the listener again, then waits up to a few seconds

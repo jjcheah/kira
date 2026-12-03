@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import io.flutter.plugin.common.MethodChannel
@@ -28,6 +29,8 @@ class PaymentNotificationListener : NotificationListenerService() {
         connectedAt = System.currentTimeMillis()
         instance = this
         catchUp()
+        CaptureCheck.clear(this)
+        CaptureCheck.schedule(this)
     }
 
     /**
@@ -192,6 +195,13 @@ class PaymentNotificationListener : NotificationListenerService() {
         }
 
         fun component(context: Context) = ComponentName(context, PaymentNotificationListener::class.java)
+
+        /** Whether the person has allowed Kira notification access in Android settings. */
+        fun accessGranted(context: Context): Boolean {
+            val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: return false
+            val me = component(context)
+            return enabled.split(":").any { ComponentName.unflattenFromString(it) == me }
+        }
 
         fun rebind(context: Context) {
             try {
