@@ -524,8 +524,11 @@ void main() {
     expect(find.text('Spent per month'), findsOneWidget);
     expect(find.text('Average RM 45.90'), findsOneWidget);
     expect(find.byKey(ValueKey('stats-month-$lastMonth')), findsOneWidget);
-    // This month is picked first; money in is not spending.
-    expect(find.text('Food & drinks'), findsOneWidget);
+    // This month is picked first; money in is not spending. "Coming up" may name the
+    // type again once the forecast has enough days, so only the type rows are checked.
+    expect(find.descendant(of: find.byKey(const ValueKey('stats-type-food')), matching: find.text('Food & drinks')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('stats-type-salary')), findsNothing);
     expect(find.textContaining('usual'), findsNothing); // no usual amount for food yet
     expect(find.text('Salary'), findsNothing);
     // A screen reader reads the month and its total, not the bar's percentage.
@@ -537,9 +540,11 @@ void main() {
 
     await tester.tap(find.byKey(ValueKey('stats-month-$lastMonth')));
     await tester.pumpAndSettle();
-    expect(find.text('Transport'), findsOneWidget);
+    expect(find.byKey(const ValueKey('stats-type-transport')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('stats-type-transport')), matching: find.text('Transport')),
+        findsOneWidget);
     expect(find.text('Same as usual'), findsOneWidget);
-    expect(find.text('Food & drinks'), findsNothing);
+    expect(find.byKey(const ValueKey('stats-type-food')), findsNothing);
   });
 
   testWidgets('stats: the bars grow from nothing each time Stats opens', (tester) async {

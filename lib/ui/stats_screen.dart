@@ -167,6 +167,7 @@ class _StatsScreenState extends State<StatsScreen> {
                       Text('Nothing spent this month.', style: TextStyle(fontSize: 15, color: k.muted)),
                     for (final r in types)
                       _TypeRow(
+                        key: ValueKey('stats-type-${r.key}'),
                         category: r.key,
                         amount: r.value,
                         // A type with no spending in the complete months averages zero.
@@ -697,6 +698,7 @@ class _TypeRow extends StatelessWidget {
   final int toSort;
   final VoidCallback? onSort;
   const _TypeRow({
+    super.key,
     required this.category,
     required this.amount,
     required this.usual,
