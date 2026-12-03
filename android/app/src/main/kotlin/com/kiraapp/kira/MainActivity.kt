@@ -21,7 +21,7 @@ class MainActivity : FlutterActivity() {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "isEnabled" -> result.success(listenerEnabled())
-                "isConnected" -> result.success(PaymentNotificationListener.connected)
+                "isConnected" -> result.success(PaymentNotificationListener.hearing(this))
                 "reconnect" -> reconnect(result)
                 "manufacturer" -> result.success(Build.MANUFACTURER ?: "")
                 "openSettings" -> {
@@ -57,19 +57,25 @@ class MainActivity : FlutterActivity() {
     /**
      * Asks Android to bind the listener again, then waits up to a few seconds
      * for it to connect. If a plain rebind is ignored, restarts the service.
+     * A listener that is bound but deaf is caught up and restarted straight away.
      */
     private fun reconnect(result: MethodChannel.Result) {
         if (!listenerEnabled()) {
             result.success(false)
             return
         }
-        if (PaymentNotificationListener.connected) {
+        if (PaymentNotificationListener.hearing(this)) {
             result.success(true)
             return
         }
-        PaymentNotificationListener.rebind(this)
-        var waited = 0
         var restarted = false
+        if (PaymentNotificationListener.connected) {
+            PaymentNotificationListener.recover(this)
+            restarted = true
+        } else {
+            PaymentNotificationListener.rebind(this)
+        }
+        var waited = 0
         val check = object : Runnable {
             override fun run() {
                 if (PaymentNotificationListener.connected) {

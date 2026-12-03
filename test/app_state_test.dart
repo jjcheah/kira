@@ -140,6 +140,18 @@ void main() {
   });
 
   group('automatic capture', () {
+    test('a notification read late is captured and says so in the log', () async {
+      final cap = FakeCapture();
+      final s = await freshState(capture: cap);
+      final at = DateTime.now().subtract(const Duration(hours: 1));
+      cap.post('com.grabtaxi.passenger', 'Grab', 'Your GrabPay Wallet has been charged RM 9.30 for booking A-A5F5N3.',
+          at: at, late: true);
+      cap.post('com.instagram.android', 'Instagram', 'Win RM50 vouchers!', late: true);
+      expect(await s.pollCaptures(), 1);
+      expect(s.pending.single.capturedAt, at.millisecondsSinceEpoch);
+      expect((await s.db.log()).map((e) => e.outcome), containsAll(['captured (caught up)', 'not a payment (caught up)']));
+    });
+
     test('e-wallet payment is captured and logged', () async {
       final cap = FakeCapture();
       final s = await freshState(capture: cap);

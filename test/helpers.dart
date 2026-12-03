@@ -39,7 +39,9 @@ class FakeCapture extends CaptureChannel {
   @override
   Future<void> openBackgroundSettings() async => backgroundSettingsOpened++;
 
-  void post(String package, String title, String text, {DateTime? at, String app = '', String key = ''}) =>
+  /// [late]: the listener missed it and read it later from the notifications still on the phone.
+  void post(String package, String title, String text,
+          {DateTime? at, String app = '', String key = '', bool late = false}) =>
       queue.add(RawNotification(
         package: package,
         key: key,
@@ -47,6 +49,7 @@ class FakeCapture extends CaptureChannel {
         title: title,
         text: text,
         postedAt: (at ?? DateTime.now()).millisecondsSinceEpoch,
+        late: late,
       ));
 
   @override

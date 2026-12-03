@@ -168,6 +168,37 @@ void main() {
       expect(r.kind, NotificationKind.transfer);
     });
 
+    // Real CIMB alerts, 3 Dec 2026: the app's push and the same text in CIMB's email.
+    test('CIMB DuitNow to an account names the person, not "Acct"', () {
+      const alert = 'Dear Valued Customer, DuitNow to Acct RM 450.00 to TAN SHAYAN SHUH/United Ove '
+          'on 03-Dec-2026, 09:16:08. Call the no at the back of your card for queries. Thank you.';
+      for (final r in [
+        reader.read(n('com.cimb.cimbocto', 'CIMB OCTO MY', alert)),
+        reader.read(RawNotification(
+            package: 'com.google.android.gm',
+            app: 'Gmail',
+            title: 'CIMB OCTO',
+            text: 'Transaction Alert\nTransaction Notification\n$alert',
+            postedAt: at)),
+      ]) {
+        expect((r.kind, r.direction, r.amount, r.item), (NotificationKind.spending, Direction.moneyOut, 450.0, 'TAN SHAYAN SHUH'));
+      }
+    });
+
+    test('a slash in a name is kept when it is part of the name', () {
+      final r = reader.read(n('com.maybank2u.life', 'DuitNow', 'You have received RM100.00 from AHILAN A/L PACHIAPPAN.'));
+      expect(r.item, 'AHILAN A/L PACHIAPPAN');
+    });
+
+    test('CIMB top-ups of GrabPay and TNG are transfers, not spending', () {
+      final fpx = reader.read(n('com.cimb.cimbocto', 'CIMB OCTO MY',
+          'CIMB: FPX Payment RM50.00 to GPAY NETWORK (M) SDN BHD accepted on 30-Nov-2026, 12:09:27.'));
+      expect(fpx.kind, NotificationKind.transfer);
+      final card = reader.read(n('com.cimb.cimbocto', 'CIMB OCTO MY',
+          'CIMB:RM 100.00 was charged to your Debit Card on 21-11-26 at TNG EWALLET TOP. Pls call the no. at the back of your card.'));
+      expect(card.kind, NotificationKind.transfer);
+    });
+
     test('money received is read as money in', () {
       final r = reader.read(n('com.maybank2u.life', 'DuitNow', 'You have received RM100.00 from AHMAD.'));
       expect((r.kind, r.direction, r.amount, r.item, r.category),

@@ -25,6 +25,9 @@ class PaymentNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         connected = true
+        connectedAt = System.currentTimeMillis()
+        instance = this
+        catchUp()
     }
 
     /**
@@ -33,16 +36,58 @@ class PaymentNotificationListener : NotificationListenerService() {
      */
     override fun onListenerDisconnected() {
         connected = false
+        instance = null
         rebind(this)
     }
 
     override fun onDestroy() {
         connected = false
+        instance = null
         super.onDestroy()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        handle(sbn, late = false)
+    }
+
+    /**
+     * Reads notifications still on the phone that came after the last one Kira heard:
+     * ones posted while the listener was dropped, or while the phone kept it bound but
+     * stopped passing anything on (Honor did this for two days in Dec 2026).
+     */
+    fun catchUp(): Int {
+        val since = Heard.last(this)
+        if (since == 0L) {
+            // First connection: what is on the phone now is from before Kira listened.
+            Heard.mark(this, System.currentTimeMillis())
+            return 0
+        }
+        val missed = unheard(since)
+        missed.forEach { handle(it, late = true) }
+        return missed.size
+    }
+
+    /** Other apps' notifications on the phone now, posted after [since], oldest first. */
+    fun unheard(since: Long): List<StatusBarNotification> {
+        val now = System.currentTimeMillis()
+        val active = try {
+            activeNotifications
+        } catch (_: Exception) {
+            null
+        } ?: return emptyList()
+        return active
+            .filter {
+                it.packageName != packageName &&
+                    it.postTime > since &&
+                    now - it.postTime < CATCH_UP_LIMIT_MS &&
+                    (it.notification?.flags ?: 0) and Notification.FLAG_GROUP_SUMMARY == 0
+            }
+            .sortedBy { it.postTime }
+    }
+
+    private fun handle(sbn: StatusBarNotification, late: Boolean) {
         if (sbn.packageName == packageName) return
+        Heard.mark(this, sbn.postTime)
         val n = sbn.notification ?: return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val ex = n.extras ?: return
@@ -69,6 +114,7 @@ class PaymentNotificationListener : NotificationListenerService() {
             .put("title", title)
             .put("text", body)
             .put("postedAt", sbn.postTime)
+        if (late) item.put("late", true)
         if (notes) item.put("earlier", EarlierNotes.recent(this, sbn.packageName, sbn.postTime))
         CaptureStore.add(this, item)
         CaptureBridge.notifyCaptured()
@@ -105,6 +151,45 @@ class PaymentNotificationListener : NotificationListenerService() {
          */
         @Volatile
         var connected = false
+
+        @Volatile
+        private var connectedAt = 0L
+
+        @Volatile
+        var instance: PaymentNotificationListener? = null
+            private set
+
+        /** Only notifications from the last day are read late. */
+        private const val CATCH_UP_LIMIT_MS = 24 * 60 * 60 * 1000L
+
+        /** A notification this much newer than the last one heard means the listener is deaf. */
+        private const val MISSED_AFTER_MS = 60 * 1000L
+
+        /** Hearing nothing at all for this long is taken as deaf too. Restarting costs nothing. */
+        private const val QUIET_LIMIT_MS = 6 * 60 * 60 * 1000L
+
+        /**
+         * True when the listener is connected and is really being passed notifications.
+         * A phone can keep it bound while handing it nothing; then the phone shows
+         * notifications Kira never heard, or Kira has heard nothing for hours.
+         */
+        fun hearing(context: Context): Boolean {
+            val l = instance ?: return false
+            if (!connected) return false
+            val since = maxOf(Heard.last(context), connectedAt)
+            if (System.currentTimeMillis() - since > QUIET_LIMIT_MS) return false
+            return l.unheard(since + MISSED_AFTER_MS).isEmpty()
+        }
+
+        /**
+         * Reads what is still on the phone, then makes Android bind the listener
+         * fresh. Used when [hearing] says the bound listener is deaf.
+         */
+        fun recover(context: Context) {
+            instance?.catchUp()
+            connected = false
+            restart(context)
+        }
 
         fun component(context: Context) = ComponentName(context, PaymentNotificationListener::class.java)
 
@@ -175,6 +260,21 @@ object EarlierNotes {
         (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.sortedBy { it.optLong("postedAt") }
     } catch (_: Exception) {
         emptyList()
+    }
+}
+
+/** When the listener last heard a notification from any other app. */
+object Heard {
+    private const val PREFS = "kira_listener"
+    private const val KEY = "lastHeardAt"
+
+    fun last(context: Context): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY, 0L)
+
+    @Synchronized
+    fun mark(context: Context, at: Long) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (at > prefs.getLong(KEY, 0L)) prefs.edit().putLong(KEY, at).apply()
     }
 }
 

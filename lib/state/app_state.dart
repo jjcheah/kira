@@ -345,8 +345,10 @@ class AppState extends ChangeNotifier {
       for (final raw in raws) {
         final app = appName(raw.package, raw.app);
         final text = raw.combined;
+        Future<void> log(String outcome) =>
+            db.addLog(raw.package, app, text, raw.postedAt, raw.late ? '$outcome (caught up)' : outcome);
         if (muted.contains(raw.package)) {
-          await db.addLog(raw.package, app, text, raw.postedAt, 'muted app');
+          await log('muted app');
           continue;
         }
         // Only skip Android re-posting the *same* notification. An identical
@@ -355,7 +357,7 @@ class AppState extends ChangeNotifier {
         final key = '${raw.package}|${raw.key}|$text';
         final seenAt = _seen[key];
         if (seenAt != null && (raw.postedAt - seenAt).abs() < 2 * 60 * 1000) {
-          await db.addLog(raw.package, app, text, raw.postedAt, 'repeat, skipped');
+          await log('repeat, skipped');
           continue;
         }
         _seen[key] = raw.postedAt;
@@ -363,7 +365,7 @@ class AppState extends ChangeNotifier {
         final r = reader.read(raw);
         switch (r.kind) {
           case NotificationKind.notPayment:
-            await db.addLog(raw.package, app, text, raw.postedAt, 'not a payment');
+            await log('not a payment');
           case NotificationKind.incoming:
           case NotificationKind.spending:
           case NotificationKind.transfer:
@@ -400,7 +402,7 @@ class AppState extends ChangeNotifier {
             pending.add(item);
             await db.upsertPending(item);
             added++;
-            await db.addLog(raw.package, app, text, raw.postedAt,
+            await log(
                 [
                   'captured',
                   if (r.direction == Direction.moneyIn) '(money in)',

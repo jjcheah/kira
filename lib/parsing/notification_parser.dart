@@ -35,6 +35,9 @@ class RawNotification {
 
   /// The app's recent notifications with no amount, oldest first.
   final List<EarlierNote> earlier;
+
+  /// The listener missed it when it came, and read it later from the notifications still on the phone.
+  final bool late;
   const RawNotification({
     required this.package,
     this.key = '',
@@ -43,6 +46,7 @@ class RawNotification {
     required this.text,
     required this.postedAt,
     this.earlier = const [],
+    this.late = false,
   });
 
   factory RawNotification.fromJson(Map<String, dynamic> j) => RawNotification(
@@ -56,6 +60,7 @@ class RawNotification {
           for (final e in (j['earlier'] as List?) ?? const [])
             if (e is Map) EarlierNote.fromJson(Map<String, dynamic>.from(e)),
         ],
+        late: j['late'] == true,
       );
 
   String get combined => [title, text].where((s) => s.trim().isNotEmpty).join('\n');
@@ -167,7 +172,7 @@ const _outgoing = [
   'transaction', 'transferred', 'sent', 'successful', 'pembayaran', 'bayaran',
   'dibayar', 'membayar', 'berjaya', 'ditolak', 'top up', 'topup', 'top-up', 'reload',
   'tambah nilai', 'auto-debit', 'auto debit', 'autodebit', 'withdrawal',
-  'pindahan', 'transfer',
+  'pindahan', 'transfer', 'duitnow to',
 ];
 
 /// Money moved into the person's own e-wallet or account. Not spending.
@@ -178,6 +183,8 @@ const _ownTransfer = [
 
 const _walletNames = [
   "touch 'n go", 'touch n go', 'tng', 'grabpay', 'shopeepay', 'boost', 'bigpay', 'ewallet', 'e-wallet',
+  // GrabPay's company name on FPX ("FPX Payment RM50.00 to GPAY NETWORK (M) SDN BHD").
+  'gpay network',
 ];
 
 /// Words that show the person paid, so the notification is not money in.
@@ -294,24 +301,30 @@ class NotificationParser {
 
   /// The merchant usually follows "to", "at" or "kepada".
   static String? _merchant(String body) =>
-      _nameAfter(body, r'\b(?:to|at|kepada|di|for|merchant:?)\s+([A-Za-z0-9&][^\n.,;!]{1,40})');
+      _nameAfter(body, r'\b(?:to|at|kepada|di|for|merchant:?)\s+(?=([A-Za-z0-9&][^\n.,;!]{1,40}))');
 
   /// Who sent the money usually follows "from" or "daripada".
-  static String? _sender(String body) => _nameAfter(body, r'\b(?:from|daripada)\s+([A-Za-z0-9&][^\n.,;!]{1,40})');
+  static String? _sender(String body) => _nameAfter(body, r'\b(?:from|daripada)\s+(?=([A-Za-z0-9&][^\n.,;!]{1,40}))');
 
+  /// The first name that follows [pattern]. "to your Debit Card … at TNG EWALLET TOP" and
+  /// "DuitNow to Acct RM 450.00 to TAN …" name the person's own account first, so those
+  /// are passed over for the next one.
   static String? _nameAfter(String body, String pattern) {
-    final m = RegExp(pattern, caseSensitive: false).firstMatch(body);
-    if (m == null) return null;
-    var s = m[1]!;
-    s = s.split(RegExp(
-      r'\s+(?:on|using|via|with|ref|from|dengan|pada|melalui|is|was|has|successfully|successful|accepted|berjaya|telah)\b',
-      caseSensitive: false,
-    )).first;
-    s = s.replaceAll(_amountRe, '').trim();
-    if (s.isEmpty || RegExp(r'^(your|you|akaun|account)\b', caseSensitive: false).hasMatch(s)) return null;
-    // "for booking A-A3DALC…" or "for order 2311AB…" names a reference, not a merchant.
-    if (RegExp(r'^(booking|order|tempahan|pesanan)\b', caseSensitive: false).hasMatch(s)) return null;
-    return s.length > 40 ? s.substring(0, 40).trim() : s;
+    for (final m in RegExp(pattern, caseSensitive: false).allMatches(body)) {
+      var s = m[1]!;
+      s = s.split(RegExp(
+        r'\s+(?:on|using|via|with|ref|from|dengan|pada|melalui|is|was|has|successfully|successful|accepted|berjaya|telah)\b',
+        caseSensitive: false,
+      )).first;
+      s = s.replaceAll(_amountRe, '').trim();
+      // "TAN SHAYAN SHUH/United Ove": the bank comes after the slash. "A/L" and "S/O" are part of a name.
+      s = s.replaceFirst(RegExp(r'\s*/(?![lpo]\b)[^/]*$', caseSensitive: false), '').trim();
+      if (s.isEmpty || RegExp(r'^(your|you|akaun|account|acct)\b', caseSensitive: false).hasMatch(s)) continue;
+      // "for booking A-A3DALC…" or "for order 2311AB…" names a reference, not a merchant.
+      if (RegExp(r'^(booking|order|tempahan|pesanan)\b', caseSensitive: false).hasMatch(s)) continue;
+      return s.length > 40 ? s.substring(0, 40).trim() : s;
+    }
+    return null;
   }
 
   static String _payment(String package, String lower) {
