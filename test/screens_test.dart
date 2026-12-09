@@ -122,7 +122,7 @@ void main() {
     expect(find.descendant(of: header, matching: find.text('Spent in $month')), findsOneWidget);
     expect(find.textContaining('Over'), findsNothing);
     final amount = tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('left-amount')), matching: find.text('RM 317.05')));
-    expect((amount.textSpan! as TextSpan).children!.first.style?.color, Colors.white);
+    expect((amount.textSpan! as TextSpan).children!.first.style?.color, KiraColors.light.ink);
     expect(find.byKey(const ValueKey('header-bars')), findsNothing);
     expect(find.byKey(const ValueKey('add-money-in')), findsOneWidget);
 
@@ -298,7 +298,7 @@ void main() {
     expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 1);
   });
 
-  testWidgets('header shows an overspent month in coral, and fits with large text', (tester) async {
+  testWidgets('header shows an overspent month in cili, and fits with large text', (tester) async {
     final s = await start(tester);
     tester.view.physicalSize = const Size(1080, 2400); // 360 dp wide
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
@@ -319,7 +319,7 @@ void main() {
     final month = DateFormat('MMMM').format(DateTime.now());
     expect(find.descendant(of: header, matching: find.text('Overspent in $month')), findsOneWidget);
     final left = tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('left-amount')), matching: find.text('RM 1,234.56')));
-    expect((left.textSpan! as TextSpan).children!.first.style?.color, KiraColors.light.coral);
+    expect((left.textSpan! as TextSpan).children!.first.style?.color, KiraColors.light.cili);
   });
 
   Future<void> seedHeader(WidgetTester tester, AppState s, List<(double, String, String, Direction)> today_) async {
@@ -377,7 +377,7 @@ void main() {
     final rich = tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('forecast-line')), matching: find.byType(Text)).first);
     final short = (rich.textSpan! as TextSpan).children!.whereType<TextSpan>().last;
     expect(short.text, endsWith(' short'));
-    expect(short.style?.color, KiraColors.light.coral);
+    expect(short.style?.color, KiraColors.light.cili);
   });
 
   testWidgets('header: the In, Out and Left labels stay apart with large text', (tester) async {
@@ -386,8 +386,9 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await seedHeader(tester, s, [(5000, 'Gaji', 'salary', Direction.moneyIn)]);
-    final bars = find.byKey(const ValueKey('header-bars'));
-    Rect label(String t) => tester.getRect(find.descendant(of: bars, matching: find.text(t)));
+    expect(find.byKey(const ValueKey('header-bars')), findsOneWidget);
+    final header = find.byKey(const ValueKey('record-header'));
+    Rect label(String t) => tester.getRect(find.descendant(of: header, matching: find.text(t)));
     expect(label('Out').left - label('In').right, greaterThanOrEqualTo(4));
     expect(label('Left').left - label('Out').right, greaterThanOrEqualTo(4));
   });
@@ -716,6 +717,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('Show earlier months'), findsOneWidget);
+    await tester.ensureVisible(find.text('Show earlier months'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Show earlier months'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -735,6 +738,8 @@ void main() {
     expect(now(), Brightness.light);
 
     await tester.scrollUntilVisible(find.byKey(const ValueKey('theme-mode')), 200, scrollable: settingsList());
+    await tester.ensureVisible(find.byKey(const ValueKey('theme-mode')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('theme-mode')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dark').last);
@@ -826,6 +831,8 @@ void main() {
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Claude API key'), 200, scrollable: settingsList());
+    await tester.ensureVisible(find.text('Claude API key'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Claude API key'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'sk-ant-abc-9876');

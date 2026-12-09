@@ -107,7 +107,7 @@ class _ConfirmCardState extends State<ConfirmCard> {
         ? null
         : Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(color: k.note, borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(color: k.note, borderRadius: BorderRadius.circular(14)),
             child: Text(
               switch (p.flag) {
                 Flag.transfer when _isIn =>
@@ -126,7 +126,7 @@ class _ConfirmCardState extends State<ConfirmCard> {
       Flag.duplicate => 'Skip duplicate',
       Flag.none => 'Discard',
     };
-    final quiet = TextButton.styleFrom(foregroundColor: k.muted);
+    final quiet = TextButton.styleFrom(foregroundColor: k.muted, textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500));
     final buttons = Wrap(
       alignment: WrapAlignment.end,
       spacing: 8,
@@ -140,7 +140,7 @@ class _ConfirmCardState extends State<ConfirmCard> {
               TextButton(onPressed: _busy ? null : _discard, style: quiet, child: Text(notCounted)),
               FilledButton(
                 onPressed: _busy ? null : _save,
-                style: FilledButton.styleFrom(minimumSize: const Size(104, 44)),
+                style: FilledButton.styleFrom(minimumSize: const Size(104, 44), textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                 child: const Text('Save'),
               ),
             ],
@@ -149,10 +149,10 @@ class _ConfirmCardState extends State<ConfirmCard> {
     return Container(
       decoration: BoxDecoration(
         color: k.sheet,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _editing ? c.primary : k.rule, width: _editing ? 1.5 : 1),
+        borderRadius: BorderRadius.circular(26),
+        border: _editing ? Border.all(color: c.primary, width: 1.5) : null,
       ),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
       child: _body(c, t, source, note, buttons, k),
     );
   }
@@ -200,7 +200,7 @@ class _ConfirmCardState extends State<ConfirmCard> {
         : Text(
             '${_isIn ? '+ ' : ''}${money(p.amount!)}',
             maxLines: 1,
-            style: amountStyle(25, color: _isIn ? k.moneyIn : k.ink),
+            style: amountStyle(22, color: _isIn ? k.moneyIn : k.ink),
           );
     Widget tag(String label, {IconData? icon}) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),

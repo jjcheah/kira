@@ -67,24 +67,24 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # Archivo (SIL Open Font License, assets/fonts/OFL.txt): static instances cut from the
-  # variable font. Words use Archivo; amounts use the 75% width, ArchivoCondensed.
+  # Inter (SIL Open Font License, assets/fonts/OFL.txt): static instances cut from the variable
+  # font at text size (Inter) and display size (InterDisplay, for large amounts).
   fonts:
-    - family: Archivo
+    - family: Inter
       fonts:
-        - asset: assets/fonts/Archivo-400.ttf
+        - asset: assets/fonts/Inter-400.ttf
           weight: 400
-        - asset: assets/fonts/Archivo-500.ttf
+        - asset: assets/fonts/Inter-500.ttf
           weight: 500
-        - asset: assets/fonts/Archivo-600.ttf
+        - asset: assets/fonts/Inter-600.ttf
           weight: 600
-        - asset: assets/fonts/Archivo-700.ttf
+        - asset: assets/fonts/Inter-700.ttf
           weight: 700
-    - family: ArchivoCondensed
+    - family: InterDisplay
       fonts:
-        - asset: assets/fonts/ArchivoCondensed-600.ttf
+        - asset: assets/fonts/InterDisplay-600.ttf
           weight: 600
-        - asset: assets/fonts/ArchivoCondensed-700.ttf
+        - asset: assets/fonts/InterDisplay-700.ttf
           weight: 700
 
   # To add assets to your application, add an assets section, like this:

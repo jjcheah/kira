@@ -38,7 +38,6 @@ class _StatsScreenState extends State<StatsScreen> {
 
     if (stats.months.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Spending')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(32),
@@ -72,126 +71,147 @@ class _StatsScreenState extends State<StatsScreen> {
       scale = [scale, r.value, usual].reduce((a, b) => a > b ? a : b);
     }
 
+    final card = BorderRadius.circular(26);
+    Widget section(Widget child, {Key? key}) => Container(
+          key: key,
+          margin: const EdgeInsets.only(top: 14),
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+          decoration: BoxDecoration(color: k.sheet, borderRadius: card),
+          child: child,
+        );
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Spending')),
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (byDay)
-                    _DayBars(
-                      key: const ValueKey('stats-days'),
-                      month: selected,
-                      records: outThisMonth,
-                      today: isCurrent ? DateTime.now().day : null,
-                      picked: _day,
-                      onPick: (d) => setState(() => _day = d),
-                    )
-                  else ...[
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.end,
-                      spacing: 12,
-                      children: [
-                        Text('Spent per month', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink)),
-                        if (stats.average != null)
-                          Text('Average ${money(stats.average!)}', style: TextStyle(fontSize: 13, color: k.muted)),
-                      ],
-                    ),
-                    if (stats.hasEarlier)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: () => setState(() => _months += 6),
-                          icon: const Icon(Icons.history, size: 18),
-                          label: const Text('Show earlier months'),
-                        ),
-                      ),
-                    const SizedBox(height: 14),
-                    _MonthBars(
-                      stats: stats,
-                      current: current,
-                      selected: selected,
-                      likely: ahead?.expectedOut,
-                      lastDay: f.lastDay,
-                      onPick: (m) => setState(() => _selected = m),
-                    ),
-                  ],
-                ],
-              ),
+      // Not a lazy list: the page is short, and every part is built so it can be scrolled to.
+      body: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + 16, 16, 24 + MediaQuery.paddingOf(context).bottom),
+        child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${monthTitle(selected)}${isCurrent ? ' so far' : ''}', style: TextStyle(fontSize: 15, color: k.muted)),
+                Semantics(header: true, child: Text('Spending', style: largeTitle.copyWith(color: k.ink))),
+              ],
             ),
           ),
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: k.sheet,
-                border: Border(top: BorderSide(color: k.rule)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      '${monthTitle(selected)}${isCurrent ? ' so far' : ''}',
-                      style: TextStyle(fontSize: 15, color: k.muted),
+          section(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Spent', style: TextStyle(fontSize: 15, color: k.muted)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: CountTo(
+                    month.moneyOut,
+                    builder: (context, v) => Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: 'RM ', style: amountStyle(22, color: k.ink)),
+                        TextSpan(text: plainMoney(money(v)), style: amountStyle(44, color: k.ink, weight: FontWeight.w700)),
+                      ]),
+                      maxLines: 1,
                     ),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: CountTo(
-                        month.moneyOut,
-                        builder: (context, v) => Text(money(v), style: amountStyle(36, color: k.ink)),
-                      ),
-                    ),
-                    if (isCurrent && ahead != null)
-                      Text(
-                        'Likely about ${aboutMoney(ahead.expectedOut)} by the ${ordinalDay(ahead.lastDay)}',
-                        key: const ValueKey('stats-likely'),
-                        style: TextStyle(fontSize: 13, color: k.muted),
-                      ),
-                    if (isCurrent && f.learning && f.learningUntil != null)
-                      Text(
-                        'Kira is still learning your spending. A forecast appears from '
-                        '${DateFormat('d\u00a0MMM').format(parseIso(f.learningUntil!))}.',
-                        key: const ValueKey('stats-learning'),
-                        style: TextStyle(fontSize: 13, color: k.muted),
-                      ),
-                    const SizedBox(height: 14),
-                    if (month.outByType.isEmpty)
-                      Text('Nothing spent this month.', style: TextStyle(fontSize: 15, color: k.muted)),
-                    for (final r in types)
-                      _TypeRow(
-                        key: ValueKey('stats-type-${r.key}'),
-                        category: r.key,
-                        amount: r.value,
-                        // A type with no spending in the complete months averages zero.
-                        usual: stats.average == null ? null : stats.typeAverage[r.key] ?? 0,
-                        scale: scale,
-                        current: isCurrent,
-                        likely: isCurrent ? ahead?.likelyFor(r.key) : null,
-                        lastDay: f.lastDay,
-                        toSort: r.key == 'other' ? toSort : 0,
-                        onSort: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => SortOtherScreen(month: selected)),
-                        ),
-                      ),
-                    if (isCurrent && ahead != null) ...[
-                      _ComingUp(ahead, today: DateTime.now().day),
-                      _ByMonthEnd(ahead),
-                    ],
-                  ],
+                  ),
                 ),
-              ),
+                if (isCurrent && ahead != null)
+                  Text(
+                    'Likely about ${aboutMoney(ahead.expectedOut)} by the ${ordinalDay(ahead.lastDay)}',
+                    key: const ValueKey('stats-likely'),
+                    style: TextStyle(fontSize: 15, color: k.muted),
+                  ),
+                if (isCurrent && f.learning && f.learningUntil != null)
+                  Text(
+                    'Kira is still learning your spending. A forecast appears from '
+                    '${DateFormat('d\u00a0MMM').format(parseIso(f.learningUntil!))}.',
+                    key: const ValueKey('stats-learning'),
+                    style: TextStyle(fontSize: 15, height: 1.3, color: k.muted),
+                  ),
+              ],
             ),
           ),
+          section(
+            byDay
+                ? _DayBars(
+                    key: const ValueKey('stats-days'),
+                    month: selected,
+                    records: outThisMonth,
+                    today: isCurrent ? DateTime.now().day : null,
+                    picked: _day,
+                    onPick: (d) => setState(() => _day = d),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.end,
+                        spacing: 12,
+                        children: [
+                          Text('Spent per month', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: k.ink)),
+                          if (stats.average != null)
+                            Text('Average ${money(stats.average!)}', style: TextStyle(fontSize: 15, color: k.muted)),
+                        ],
+                      ),
+                      if (stats.hasEarlier)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () => setState(() => _months += 6),
+                            style: TextButton.styleFrom(padding: EdgeInsets.zero, textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                            icon: const Icon(Icons.history, size: 18),
+                            label: const Text('Show earlier months'),
+                          ),
+                        ),
+                      const SizedBox(height: 14),
+                      _MonthBars(
+                        stats: stats,
+                        current: current,
+                        selected: selected,
+                        likely: ahead?.expectedOut,
+                        lastDay: f.lastDay,
+                        onPick: (m) => setState(() => _selected = m),
+                      ),
+                    ],
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 26, 4, 0),
+            child: Semantics(header: true, child: Text('By type', style: sectionTitle.copyWith(color: k.ink))),
+          ),
+          section(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (month.outByType.isEmpty)
+                  Text('Nothing spent this month.', style: TextStyle(fontSize: 15, color: k.muted)),
+                for (final r in types)
+                  _TypeRow(
+                    key: ValueKey('stats-type-${r.key}'),
+                    category: r.key,
+                    amount: r.value,
+                    // A type with no spending in the complete months averages zero.
+                    usual: stats.average == null ? null : stats.typeAverage[r.key] ?? 0,
+                    scale: scale,
+                    current: isCurrent,
+                    likely: isCurrent ? ahead?.likelyFor(r.key) : null,
+                    lastDay: f.lastDay,
+                    toSort: r.key == 'other' ? toSort : 0,
+                    onSort: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => SortOtherScreen(month: selected)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (isCurrent && ahead != null && (ahead.toCome.isNotEmpty || ahead.dailyPace.isNotEmpty))
+            section(_ComingUp(ahead, today: DateTime.now().day)),
+          if (isCurrent && ahead != null) section(_ByMonthEnd(ahead)),
         ],
+        ),
       ),
     );
   }
@@ -448,26 +468,26 @@ class _DayBars extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.end,
           spacing: 12,
           children: [
-            Text('Each day', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink)),
-            Text('Average day ${money(total / counted)}', style: TextStyle(fontSize: 13, color: k.muted)),
+            Text('Each day', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: k.ink)),
+            Text('Average day ${money(total / counted)}', style: TextStyle(fontSize: 15, color: k.muted)),
           ],
         ),
         const SizedBox(height: 10),
         Container(
           key: const ValueKey('stats-day-picked'),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(color: k.tile, borderRadius: BorderRadius.circular(10)),
+          decoration: BoxDecoration(color: k.paper, borderRadius: BorderRadius.circular(12)),
           child: Row(
             children: [
               Expanded(
                 child: Text(
                   sel == today ? 'Today, ${label(sel)}' : label(sel),
-                  style: TextStyle(fontSize: 14, color: k.ink),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink),
                 ),
               ),
               spent[sel] < 0.005
-                  ? Text('Nothing spent', style: TextStyle(fontSize: 14, color: k.muted))
-                  : Text(money(spent[sel]), style: amountStyle(16, color: k.ink)),
+                  ? Text('Nothing spent', style: TextStyle(fontSize: 15, color: k.muted))
+                  : Text(money(spent[sel]), style: amountStyle(17, color: k.ink)),
             ],
           ),
         ),
@@ -499,7 +519,7 @@ class _DayBars extends StatelessWidget {
         const SizedBox(height: 10),
         Text(
           'Tap a day to see it. Months show here once you have two.',
-          style: TextStyle(fontSize: 12.5, color: k.muted),
+          style: TextStyle(fontSize: 13, color: k.muted),
         ),
       ],
     );
@@ -583,11 +603,11 @@ class _ComingUp extends StatelessWidget {
 
     return Padding(
       key: const ValueKey('coming-up'),
-      padding: const EdgeInsets.only(top: 12),
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Coming up', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink)),
+          Text('Coming up', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: k.ink)),
           const SizedBox(height: 10),
           for (final e in f.toCome)
             e.direction == Direction.moneyIn
@@ -641,11 +661,11 @@ class _ByMonthEnd extends StatelessWidget {
 
     return Padding(
       key: const ValueKey('forecast-by'),
-      padding: const EdgeInsets.only(top: 12),
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('By ${f.lastDay}\u00a0$month', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink)),
+          Text('By ${f.lastDay}\u00a0$month', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: k.ink)),
           const SizedBox(height: 10),
           if (f.hasMoneyIn) row('In', '~${aboutMoney(f.expectedIn)}', k.moneyIn),
           row('Out', '~${aboutMoney(f.expectedOut)}', k.ink),
@@ -725,10 +745,10 @@ class _TypeRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(
-                child: Text(cat.label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: k.ink)),
+                child: Text(cat.label, style: TextStyle(fontSize: 17, color: k.ink)),
               ),
               const SizedBox(width: 12),
-              Text(plainMoney(money(amount)), style: amountStyle(18, color: k.ink)),
+              Text(plainMoney(money(amount)), style: amountStyle(17, color: k.ink)),
             ],
           ),
           const SizedBox(height: 5),
@@ -745,7 +765,7 @@ class _TypeRow extends StatelessWidget {
                       top: 3,
                       child: Container(
                         height: 6,
-                        decoration: BoxDecoration(color: k.tile, borderRadius: BorderRadius.circular(3)),
+                        decoration: BoxDecoration(color: k.fill, borderRadius: BorderRadius.circular(3)),
                       ),
                     ),
                     Positioned(
@@ -773,7 +793,7 @@ class _TypeRow extends StatelessWidget {
           ),
           if (note != null) ...[
             const SizedBox(height: 5),
-            Text(note.text, style: TextStyle(fontSize: 12.5, color: note.more ? k.cili : k.muted)),
+            Text(note.text, style: TextStyle(fontSize: 13, color: note.more ? k.cili : k.muted)),
           ],
           if (toSort > 0 && onSort != null)
             Align(
@@ -781,7 +801,7 @@ class _TypeRow extends StatelessWidget {
               child: TextButton.icon(
                 key: const ValueKey('sort-other'),
                 onPressed: onSort,
-                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                style: TextButton.styleFrom(padding: EdgeInsets.zero, textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                 icon: const Icon(Icons.sell_outlined, size: 17),
                 label: Text('Sort $toSort record${toSort == 1 ? '' : 's'}'),
               ),

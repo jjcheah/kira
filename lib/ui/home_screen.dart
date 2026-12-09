@@ -42,23 +42,21 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final c = Theme.of(context).colorScheme;
-    final t = Theme.of(context).textTheme;
     // Newest captures first, typed entries (no flag) before flagged ones.
     final pending = s.pending.reversed.toList();
     final ready = pending.where((p) => p.flag == Flag.none && (p.amount ?? 0) > 0).toList();
     final today = isoDay(DateTime.now());
     final saved = s.expenses.where((e) => e.date == today).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       // The shell's Scaffold already lifts the body above the keyboard.
       resizeToAvoidBottomInset: false,
-      body: Column(
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: Column(
         children: [
-          // Teal behind the status bar; the header itself scrolls with the list.
-          AnnotatedRegion<SystemUiOverlayStyle>(
-            value: SystemUiOverlayStyle.light,
-            child: Container(height: MediaQuery.paddingOf(context).top, color: KiraColors.of(context).header),
-          ),
+          SizedBox(height: MediaQuery.paddingOf(context).top),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () async {
@@ -121,22 +119,18 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ],
                         if (pending.isNotEmpty) ...[
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 18),
                           Row(
                             children: [
                               const SizedBox(width: 4),
                               Flexible(
-                                child: Text(
-                                  'To confirm',
-                                  style: t.titleMedium?.copyWith(fontSize: 17, fontWeight: FontWeight.w600),
+                                child: Semantics(
+                                  header: true,
+                                  child: Text('To confirm', style: sectionTitle.copyWith(color: KiraColors.of(context).ink)),
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              Badge(
-                                label: Text('${pending.length}'),
-                                largeSize: 20,
-                                padding: const EdgeInsets.symmetric(horizontal: 7),
-                              ),
+                              Text('${pending.length}', style: sectionTitle.copyWith(color: KiraColors.of(context).muted)),
                               const Spacer(),
                               if (ready.length > 1)
                                 TextButton(
@@ -167,8 +161,13 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          QuickEntryBar(mode: _entryMode),
+          // Floats just above the tab bar, or above the keyboard while typing.
+          Padding(
+            padding: EdgeInsets.only(bottom: View.of(context).viewInsets.bottom > 0 ? 0 : MediaQuery.paddingOf(context).bottom),
+            child: QuickEntryBar(mode: _entryMode),
+          ),
         ],
+      ),
       ),
     );
   }
@@ -277,7 +276,7 @@ class _Today extends StatelessWidget {
       e.direction == Direction.moneyIn ? inn += e.amount : out += e.amount;
     }
     return Padding(
-      padding: const EdgeInsets.only(top: 20),
+      padding: const EdgeInsets.only(top: 26),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -290,7 +289,7 @@ class _Today extends StatelessWidget {
               children: [
                 Semantics(
                   header: true,
-                  child: Text(dayHeading(date), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: k.ink)),
+                  child: Text(dayHeading(date), style: sectionTitle.copyWith(color: k.ink)),
                 ),
                 FittedBox(
                   fit: BoxFit.scaleDown,
@@ -298,32 +297,20 @@ class _Today extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (inn > 0) ...[
-                        Text('+ ${plainMoney(money(inn))}', style: amountStyle(15, color: k.moneyIn, weight: FontWeight.w600)),
+                        Text('+ ${plainMoney(money(inn))}', style: amountStyle(17, color: k.moneyIn)),
                         const SizedBox(width: 10),
                       ],
                       if (out > 0)
-                        Text(plainMoney(money(out)), style: amountStyle(15, color: k.muted, weight: FontWeight.w600)),
+                        Text(plainMoney(money(out)), style: amountStyle(17, color: k.muted)),
                     ],
                   ),
                 ),
               ],
             ),
           ),
-          Material(
-            color: k.sheet,
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: k.rule),
-            ),
-            child: Column(
-              children: [
-                for (final (i, e) in records.indexed) ...[
-                  if (i > 0) Divider(height: 1, indent: 74, color: k.rule.withValues(alpha: 0.6)),
-                  LedgerRow(e, key: ValueKey('today-${e.id}')),
-                ],
-              ],
-            ),
+          Grouped(
+            indent: 64,
+            children: [for (final e in records) LedgerRow(e, key: ValueKey('today-${e.id}'))],
           ),
         ],
       ),

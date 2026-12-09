@@ -52,83 +52,109 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     _shown = ids;
     _shownFor = view;
 
+    Widget circle({required String tooltip, required IconData icon, VoidCallback? onPressed}) => IconButton(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          icon: Icon(icon, size: 22),
+          style: IconButton.styleFrom(
+            backgroundColor: k.sheet,
+            foregroundColor: k.ink,
+            disabledBackgroundColor: k.sheet.withValues(alpha: 0.5),
+            fixedSize: const Size(44, 44),
+          ),
+        );
+
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: 4,
+        toolbarHeight: 60,
+        titleSpacing: 16,
+        centerTitle: false,
         title: _searching
             ? TextField(
                 autofocus: true,
-                decoration: const InputDecoration(hintText: 'Search records', border: InputBorder.none),
+                style: const TextStyle(fontSize: 17),
+                decoration: InputDecoration(
+                  hintText: 'Search records',
+                  prefixIcon: Icon(Icons.search, color: k.muted),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                ),
                 onChanged: (v) => setState(() => _query = v),
               )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: 'Previous month',
-                    onPressed: () => s.shiftMonth(-1),
-                    icon: const Icon(Icons.chevron_left),
-                  ),
-                  Flexible(child: Text(monthTitle(s.month), overflow: TextOverflow.ellipsis)),
-                  IconButton(
-                    tooltip: 'Next month',
-                    onPressed: atLatest ? null : () => s.shiftMonth(1),
-                    icon: const Icon(Icons.chevron_right),
-                  ),
-                ],
-              ),
+            : null,
         actions: [
-          IconButton(
+          circle(
             tooltip: _searching ? 'Close search' : 'Search',
-            icon: Icon(_searching ? Icons.close : Icons.search),
+            icon: _searching ? Icons.close : Icons.search,
             onPressed: () => setState(() {
               _searching = !_searching;
               _query = '';
             }),
           ),
-          IconButton(tooltip: 'Add record', icon: const Icon(Icons.add), onPressed: () => showExpenseSheet(context)),
+          const SizedBox(width: 8),
+          circle(tooltip: 'Add record', icon: Icons.add, onPressed: () => showExpenseSheet(context)),
+          const SizedBox(width: 16),
         ],
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.paddingOf(context).bottom),
         children: [
-          if (!_searching)
+          if (!_searching) ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 18),
-              child: _Totals(
-                totals: monthTotals(all),
-                anyAuto: all.any((e) => e.source == Source.notification),
-              ),
-            ),
-          Expanded(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: k.sheet,
-                border: Border(top: BorderSide(color: k.rule)),
-              ),
-              child: ListView(
-                padding: const EdgeInsets.only(bottom: 32),
+              padding: const EdgeInsets.fromLTRB(4, 0, 0, 14),
+              child: Row(
                 children: [
-                  if (list.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Text(
-                        _query.isEmpty ? 'Nothing recorded for ${monthTitle(s.month)}.' : 'No records match "$_query".',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 15, color: k.muted),
-                      ),
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Semantics(header: true, child: Text(monthTitle(s.month), style: largeTitle.copyWith(color: k.ink))),
                     ),
-                  for (final g in groups.entries) ...[
-                    _DayHeading(date: g.key, records: g.value),
-                    for (final (i, e) in g.value.indexed) ...[
-                      if (i > 0) Divider(height: 1, indent: 74, color: k.rule.withValues(alpha: 0.6)),
-                      SlipMotion(key: ValueKey('row-${e.id}'), enter: fresh.contains(e.id), child: LedgerRow(e)),
-                    ],
-                  ],
+                  ),
+                  const SizedBox(width: 8),
+                  circle(tooltip: 'Previous month', icon: Icons.chevron_left, onPressed: () => s.shiftMonth(-1)),
+                  const SizedBox(width: 8),
+                  circle(tooltip: 'Next month', icon: Icons.chevron_right, onPressed: atLatest ? null : () => s.shiftMonth(1)),
                 ],
               ),
             ),
-          ),
+            Grouped(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+              children: [_Totals(totals: monthTotals(all))],
+            ),
+            if (all.any((e) => e.source == Source.notification))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+                child: Row(
+                  key: const ValueKey('bolt-note'),
+                  children: [
+                    Icon(Icons.bolt, size: 14, color: k.muted),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text('Read from a payment notification', style: TextStyle(fontSize: 13, color: k.muted)),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          if (list.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(32),
+              child: Text(
+                _query.isEmpty ? 'Nothing recorded for ${monthTitle(s.month)}.' : 'No records match "$_query".',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 15, color: k.muted),
+              ),
+            ),
+          for (final g in groups.entries) ...[
+            _DayHeading(date: g.key, records: g.value),
+            Grouped(
+              indent: 64,
+              children: [
+                for (final e in g.value)
+                  SlipMotion(key: ValueKey('row-${e.id}'), enter: fresh.contains(e.id), child: LedgerRow(e)),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -140,10 +166,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 /// kunyit part is left. Over budget, the bar is all ink. With no money in there is no bar.
 class _Totals extends StatelessWidget {
   final MonthTotals totals;
-
-  /// Some record this month came from a notification, so explain the bolt.
-  final bool anyAuto;
-  const _Totals({required this.totals, this.anyAuto = false});
+  const _Totals({required this.totals});
 
   @override
   Widget build(BuildContext context) {
@@ -172,10 +195,10 @@ class _Totals extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: value == null
-                    ? Text('–', maxLines: 1, style: amountStyle(23, color: color))
+                    ? Text('–', maxLines: 1, style: amountStyle(20, color: color))
                     : CountTo(
                         value,
-                        builder: (context, v) => Text(show(v), maxLines: 1, style: amountStyle(23, color: color)),
+                        builder: (context, v) => Text(show(v), maxLines: 1, style: amountStyle(20, color: color)),
                       ),
               ),
             ],
@@ -206,39 +229,15 @@ class _Totals extends StatelessWidget {
             padding: const EdgeInsets.only(top: 12),
             child: Semantics(
               key: const ValueKey('month-bar'),
+              container: true,
               label: over
                   ? 'Spent more than came in'
                   : 'Spent ${(spent * 100).round()} percent of what came in',
               excludeSemantics: true,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(5),
-                child: SizedBox(
-                  height: 10,
-                  child: GrowTo(
-                    spent,
-                    builder: (context, v) => Row(
-                      children: [
-                        if (v > 0) Expanded(flex: (v * 1000).round(), child: ColoredBox(color: k.ink)),
-                        if (v < 1) Expanded(flex: ((1 - v) * 1000).round(), child: ColoredBox(color: k.kunyit)),
-                      ],
-                    ),
-                  ),
-                ),
+              child: GrowTo(
+                spent,
+                builder: (context, v) => SplitBar(value: v, first: k.ink, rest: k.kunyit),
               ),
-            ),
-          ),
-        if (anyAuto)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Row(
-              key: const ValueKey('bolt-note'),
-              children: [
-                Icon(Icons.bolt, size: 14, color: k.muted),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text('Read from a payment notification', style: TextStyle(fontSize: 12, color: k.muted)),
-                ),
-              ],
             ),
           ),
       ],
@@ -266,21 +265,14 @@ class _DayHeading extends StatelessWidget {
     for (final e in records) {
       e.direction == Direction.moneyIn ? inn += e.amount : out += e.amount;
     }
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-      decoration: BoxDecoration(
-        color: k.paper,
-        border: Border(bottom: BorderSide(color: k.rule.withValues(alpha: 0.6))),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 26, 4, 8),
       child: Wrap(
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.end,
         spacing: 12,
         children: [
-          Text(
-            dayHeading(date),
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink),
-          ),
+          Semantics(header: true, child: Text(dayHeading(date), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: k.ink))),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Row(
@@ -289,14 +281,14 @@ class _DayHeading extends StatelessWidget {
                 if (inn > 0) ...[
                   Text(
                     '+ ${plainMoney(money(inn))}',
-                    style: amountStyle(16, color: k.moneyIn, weight: FontWeight.w600),
+                    style: amountStyle(17, color: k.moneyIn),
                   ),
                   const SizedBox(width: 10),
                 ],
                 if (out > 0 || inn == 0)
                   Text(
                     plainMoney(money(out)),
-                    style: amountStyle(16, color: k.muted, weight: FontWeight.w600),
+                    style: amountStyle(17, color: k.muted),
                   ),
               ],
             ),
@@ -352,20 +344,20 @@ class LedgerRow extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 62),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: LayoutBuilder(
                 builder: (context, box) => Row(
                   children: [
                     Container(
-                      width: 40,
-                      height: 40,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
                         color: isIn ? k.tileIn : k.tile,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Icon(cat.icon, size: 20, color: isIn ? k.moneyIn : k.tileIcon),
                     ),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -374,7 +366,7 @@ class LedgerRow extends StatelessWidget {
                             e.item,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: k.ink),
+                            style: TextStyle(fontSize: 17, color: k.ink),
                           ),
                           const SizedBox(height: 2),
                           Row(
@@ -384,7 +376,7 @@ class LedgerRow extends StatelessWidget {
                                   paymentLabel(e.payment),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 13, color: k.muted),
+                                  style: TextStyle(fontSize: 15, color: k.muted),
                                 ),
                               ),
                               if (auto) ...[const SizedBox(width: 5), Icon(Icons.bolt, size: 14, color: k.muted)],
@@ -400,7 +392,7 @@ class LedgerRow extends StatelessWidget {
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerRight,
-                        child: Text(amount, maxLines: 1, style: amountStyle(20, color: isIn ? k.moneyIn : k.ink)),
+                        child: Text(amount, maxLines: 1, style: amountStyle(17, color: isIn ? k.moneyIn : k.ink)),
                       ),
                     ),
                   ],

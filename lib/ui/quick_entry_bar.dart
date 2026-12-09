@@ -195,20 +195,13 @@ class _QuickEntryBarState extends State<QuickEntryBar> with WidgetsBindingObserv
     final k = KiraColors.of(context);
     final c = Theme.of(context).colorScheme;
     // Examples help at the start; after a few records, what is bought most often is more use.
-    final showExamples = !_moneyIn && s.expenses.length < 5;
+    // They step aside while payments wait, so each slip's Save button stays in view.
+    final showExamples = !_moneyIn && s.expenses.length < 5 && s.pending.isEmpty;
     final again = _moneyIn || showExamples ? const <Expense>[] : againChoices(s.expenses, DateTime.now());
-    final pill = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(24),
-      borderSide: BorderSide(color: k.rule, width: 1.5),
-    );
     return Material(
-      color: k.sheet,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: k.rule)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      type: MaterialType.transparency,
+      child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -274,7 +267,11 @@ class _QuickEntryBarState extends State<QuickEntryBar> with WidgetsBindingObserv
                       ),
                   ],
                 ),
-              Row(
+              Glass(
+                radius: 28,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 5, 5, 5),
+                  child: Row(
                 children: [
                   Expanded(
                     child: Semantics(
@@ -287,12 +284,11 @@ class _QuickEntryBarState extends State<QuickEntryBar> with WidgetsBindingObserv
                         decoration: InputDecoration(
                           hintText: _listening ? 'Listening…' : 'nasi lemak 5',
                           isDense: true,
-                          filled: true,
-                          fillColor: k.sheet,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                          border: pill,
-                          enabledBorder: pill,
-                          focusedBorder: pill.copyWith(borderSide: BorderSide(color: c.primary, width: 2)),
+                          filled: false,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
                         ),
                         onChanged: (v) {
                           if (v.isNotEmpty) _startedAt ??= DateTime.now().millisecondsSinceEpoch;
@@ -301,7 +297,6 @@ class _QuickEntryBarState extends State<QuickEntryBar> with WidgetsBindingObserv
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
                   IconButton(
                     tooltip: _listening ? 'Stop listening' : 'Speak your expense',
                     isSelected: _listening,
@@ -309,20 +304,22 @@ class _QuickEntryBarState extends State<QuickEntryBar> with WidgetsBindingObserv
                     icon: const Icon(Icons.mic_none),
                     selectedIcon: const Icon(Icons.mic),
                     style: IconButton.styleFrom(
-                      fixedSize: const Size(48, 48),
-                      backgroundColor: _listening ? c.primary : c.secondaryContainer.withValues(alpha: 0.6),
-                      foregroundColor: _listening ? c.onPrimary : c.primary,
+                      fixedSize: const Size(44, 44),
+                      backgroundColor: _listening ? c.primary : Colors.transparent,
+                      foregroundColor: _listening ? c.onPrimary : k.ink,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
                   FilledButton(
                     onPressed: s.reading ? null : _submit,
-                    style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+                    style: FilledButton.styleFrom(minimumSize: const Size(72, 44)),
                     child: s.reading
                         ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('Add', style: TextStyle(fontSize: 16)),
+                        : const Text('Add', style: TextStyle(fontSize: 17)),
                   ),
                 ],
+              ),
+                ),
               ),
               if (_moneyIn)
                 Padding(
@@ -337,7 +334,6 @@ class _QuickEntryBarState extends State<QuickEntryBar> with WidgetsBindingObserv
                 ),
             ],
           ),
-        ),
       ),
     );
   }
@@ -360,7 +356,7 @@ class _ChipLine extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 10, 0),
-              child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: labelColor)),
+              child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: labelColor)),
             ),
             for (final c in chips) Padding(padding: const EdgeInsets.only(right: 6), child: c),
           ],
@@ -390,17 +386,17 @@ class _LineChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = KiraColors.of(context);
     final chip = Material(
-      color: selected ? selectedFill : k.tile,
-      shape: StadiumBorder(side: BorderSide(color: selected ? selectedEdge ?? k.ink : k.rule)),
+      color: selected ? selectedFill : k.sheet,
+      shape: StadiumBorder(side: selected ? BorderSide(color: selectedEdge ?? k.ink) : BorderSide.none),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
+          constraints: const BoxConstraints(minHeight: 44),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: DefaultTextStyle.merge(
-              style: TextStyle(fontSize: 14, color: k.ink, fontWeight: selected ? FontWeight.w600 : FontWeight.w400),
+              style: TextStyle(fontSize: 15, color: k.ink, fontWeight: selected ? FontWeight.w600 : FontWeight.w400),
               child: Row(mainAxisSize: MainAxisSize.min, children: children),
             ),
           ),

@@ -146,6 +146,11 @@ void main() {
       tester.getSemantics(find.byKey(const ValueKey('month-bar'))),
       matchesSemantics(label: 'Spent 25 percent of what came in'),
     );
+    // Both parts are drawn at the bar's full height, about a quarter and three quarters wide.
+    final parts = find.descendant(of: find.byKey(const ValueKey('month-bar')), matching: find.byType(DecoratedBox));
+    final sizes = [for (final e in parts.evaluate()) (e.renderObject! as RenderBox).size];
+    expect(sizes.map((z) => z.height), [10, 10]);
+    expect(sizes[0].width / (sizes[0].width + sizes[1].width), closeTo(0.25, 0.01));
     expect(find.byKey(const ValueKey('bolt-note')), findsOneWidget);
   });
 

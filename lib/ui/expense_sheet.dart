@@ -106,15 +106,23 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(e == null ? 'Add record' : 'Edit record', style: Theme.of(context).textTheme.titleLarge),
+          Text(
+            e == null ? 'Add record' : 'Edit record',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+          ),
           if (e?.source == Source.notification && e?.app != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text('Captured from ${e!.app}', style: Theme.of(context).textTheme.bodySmall),
+              child: Text(
+                'Captured from ${e!.app}',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 15, color: KiraColors.of(context).muted),
+              ),
             ),
           const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerLeft,
+          SizedBox(
+            width: double.infinity,
             child: SegmentedButton<Direction>(
               segments: const [
                 ButtonSegment(value: Direction.moneyOut, label: Text('Out'), icon: Icon(Icons.remove, size: 16)),
@@ -130,7 +138,7 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
             controller: _amount,
             autofocus: e == null,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            style: TextStyle(color: isIn ? KiraColors.of(context).moneyIn : null),
+            style: amountStyle(28, color: isIn ? KiraColors.of(context).moneyIn : KiraColors.of(context).ink),
             decoration: InputDecoration(prefixText: isIn ? '+ RM ' : 'RM ', labelText: 'Amount', errorText: _error),
           ),
           const SizedBox(height: 12),
@@ -185,7 +193,11 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
                   style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
                 ),
               const Spacer(),
-              FilledButton(onPressed: _save, child: const Text('Save')),
+              FilledButton(
+                onPressed: _save,
+                style: FilledButton.styleFrom(minimumSize: const Size(120, 48)),
+                child: const Text('Save'),
+              ),
             ],
           ),
         ],

@@ -108,6 +108,8 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver, Sing
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     return Scaffold(
+      // The tab bar floats over the pages, which scroll on underneath it.
+      extendBody: true,
       body: FadeTransition(
         opacity: CurvedAnimation(parent: _fade, curve: Curves.easeOut),
         child: IndexedStack(
@@ -129,7 +131,8 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver, Sing
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: _FloatingTabBar(
+        child: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: _open,
         destinations: [
@@ -139,28 +142,52 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver, Sing
               child: Badge(
                 isLabelVisible: s.pending.isNotEmpty,
                 label: Text('${s.pending.length}'),
-                child: const Icon(Icons.bolt_outlined),
+                child: const Icon(Icons.bolt),
               ),
             ),
             selectedIcon: const Icon(Icons.bolt),
             label: 'Record',
           ),
           const NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
+            icon: Icon(Icons.receipt_long),
             selectedIcon: Icon(Icons.receipt_long),
             label: 'History',
           ),
           const NavigationDestination(
-            icon: Icon(Icons.bar_chart_outlined),
+            icon: Icon(Icons.bar_chart),
             selectedIcon: Icon(Icons.bar_chart),
             label: 'Stats',
           ),
           const NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
+            icon: Icon(Icons.settings),
             selectedIcon: Icon(Icons.settings),
             label: 'Settings',
           ),
         ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The tab bar as a capsule of frosted glass floating above the bottom edge. Hidden while the
+/// keyboard is open, so it never sits on top of what is being typed.
+class _FloatingTabBar extends StatelessWidget {
+  final Widget child;
+  const _FloatingTabBar({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) return const SizedBox.shrink();
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, bottom + 10),
+      child: Glass(
+        radius: 32,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: MediaQuery.removePadding(context: context, removeBottom: true, child: child),
+        ),
       ),
     );
   }
