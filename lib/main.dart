@@ -1,4 +1,7 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'state/app_state.dart';
 import 'ui/app_scope.dart';
@@ -9,6 +12,7 @@ import 'ui/motion.dart';
 import 'ui/onboarding_screen.dart';
 import 'ui/settings_screen.dart';
 import 'ui/stats_screen.dart';
+import 'ui/tab_pager.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -54,24 +58,77 @@ class RootShell extends StatefulWidget {
   State<RootShell> createState() => _RootShellState();
 }
 
-class _RootShellState extends State<RootShell> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+class _RootShellState extends State<RootShell> with WidgetsBindingObserver, TickerProviderStateMixin {
   int _tab = 0;
 
   /// How often each tab has been opened; its bars grow again on each visit.
   final _visits = [0, 0, 0, 0];
 
-  /// The opened tab fades in over the last one.
+  /// The tabs sit side by side: swipe sideways to move between them.
+  final _pages = PageController();
+
+  /// One per tab, so tapping the open tab again can scroll it back to the top.
+  final _scrolls = List.generate(4, (_) => ScrollController());
+
+  /// A tab further than next door fades in over the last one instead of sliding past the ones between.
   late final AnimationController _fade = AnimationController(vsync: this, value: 1);
 
-  void _open(int i) {
+  /// Glides the tab bar's pill across the tabs between on a jump like that, since the pages don't.
+  late final AnimationController _glide = AnimationController(vsync: this);
+  late final CurvedAnimation _glideCurve = CurvedAnimation(parent: _glide, curve: Curves.easeOutCubic);
+  double _glideFrom = 0, _glideTo = 0;
+
+  /// Where the tab bar's pill is: the pages' own position, so it follows a swipe under the finger.
+  double _pillAt() {
+    if (_glide.isAnimating) return lerpDouble(_glideFrom, _glideTo, _glideCurve.value)!;
+    if (_pages.hasClients && _pages.position.haveDimensions) return _pages.page ?? _tab.toDouble();
+    return _tab.toDouble();
+  }
+
+  /// How far through its move the pill is, so it stretches most halfway between tabs.
+  double _pillStretch() {
+    if (_glide.isAnimating) return _glideCurve.value;
+    final p = _pillAt();
+    return p - p.floor();
+  }
+
+  /// Makes [i] the open tab: a tick, the keyboard put away, its bars grown again.
+  void _select(int i) {
     if (i == _tab) return;
+    HapticFeedback.selectionClick();
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _tab = i;
       _visits[i]++;
     });
-    final d = Motion.of(context, Motion.quick);
-    if (d > Duration.zero) {
-      _fade.duration = d;
+  }
+
+  /// Opens tab [i] from the tab bar or a link. The tab next door slides in; one further away
+  /// fades in. The open tab tapped again scrolls back to its top.
+  void _open(int i) {
+    if (i == _tab) {
+      final sc = _scrolls[i];
+      if (sc.hasClients && sc.offset > 0) {
+        final d = Motion.of(context, Motion.medium);
+        d == Duration.zero ? sc.jumpTo(0) : sc.animateTo(0, duration: d * 1.5, curve: Curves.easeOutCubic);
+      }
+      return;
+    }
+    final next = (i - _tab).abs() == 1;
+    _select(i);
+    if (!_pages.hasClients) return;
+    final d = Motion.of(context, Motion.medium);
+    if (d == Duration.zero) {
+      _pages.jumpToPage(i);
+    } else if (next) {
+      _pages.animateToPage(i, duration: d, curve: Curves.easeOutCubic);
+    } else {
+      _glideFrom = _pillAt();
+      _glideTo = i.toDouble();
+      _glide.duration = d * 1.4;
+      _glide.forward(from: 0);
+      _pages.jumpToPage(i);
+      _fade.duration = Motion.of(context, Motion.quick);
       _fade.forward(from: 0);
     }
   }
@@ -89,7 +146,13 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver, Sing
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _pages.dispose();
+    for (final sc in _scrolls) {
+      sc.dispose();
+    }
     _fade.dispose();
+    _glideCurve.dispose();
+    _glide.dispose();
     super.dispose();
   }
 
@@ -107,32 +170,56 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver, Sing
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    return Scaffold(
+    // Back from another tab returns to Record; back on Record leaves the app.
+    return PopScope(
+      canPop: _tab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _open(0);
+      },
+      child: Scaffold(
       // The tab bar floats over the pages, which scroll on underneath it.
       extendBody: true,
       body: FadeTransition(
         opacity: CurvedAnimation(parent: _fade, curve: Curves.easeOut),
-        child: IndexedStack(
-          index: _tab,
-          children: [
-            for (final (i, tab) in [
-              HomeScreen(
-                onOpenHistory: () => _open(1),
-                onOpenForecast: () {
-                  _statsKey++;
-                  _open(2);
-                },
-              ),
-              const ExpensesScreen(),
-              StatsScreen(key: ValueKey(_statsKey)),
-              const SettingsScreen(),
-            ].indexed)
-              TabVisit(visits: _visits[i], child: tab),
-          ],
+        child: TabPager(
+          controller: _pages,
+          child: PageView(
+            controller: _pages,
+            onPageChanged: _select,
+            children: [
+              for (final (i, tab) in [
+                HomeScreen(
+                  onOpenHistory: () => _open(1),
+                  onOpenForecast: () {
+                    _statsKey++;
+                    _open(2);
+                  },
+                ),
+                const ExpensesScreen(),
+                StatsScreen(key: ValueKey(_statsKey)),
+                const SettingsScreen(),
+              ].indexed)
+                _KeepAlive(
+                  child: PrimaryScrollController(
+                    controller: _scrolls[i],
+                    // Android lists don't pick this up by themselves; each tab's main list should.
+                    automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
+                    child: TabVisit(visits: _visits[i], child: tab),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: _FloatingTabBar(
+        child: SlidingTabIndicator(
+        listenable: Listenable.merge([_pages, _glide]),
+        position: _pillAt,
+        stretch: _pillStretch,
+        color: NavigationBarTheme.of(context).indicatorColor ?? Colors.transparent,
         child: NavigationBar(
+        // The sliding pill underneath stands in for the bar's own highlight.
+        indicatorColor: Colors.transparent,
         selectedIndex: _tab,
         onDestinationSelected: _open,
         destinations: [
@@ -165,8 +252,29 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver, Sing
           ),
         ],
         ),
+        ),
+      ),
       ),
     );
+  }
+}
+
+/// Keeps a tab's place, typing and scroll while another tab is open.
+class _KeepAlive extends StatefulWidget {
+  final Widget child;
+  const _KeepAlive({required this.child});
+  @override
+  State<_KeepAlive> createState() => _KeepAliveState();
+}
+
+class _KeepAliveState extends State<_KeepAlive> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 

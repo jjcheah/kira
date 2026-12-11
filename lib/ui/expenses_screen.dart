@@ -8,6 +8,7 @@ import 'app_scope.dart';
 import 'expense_sheet.dart';
 import 'kira_theme.dart';
 import 'motion.dart';
+import 'tab_pager.dart';
 
 /// The History tab: the month's In, Out and Left, then every saved record as a ledger,
 /// grouped by day. Amounts here leave out "RM".
@@ -333,69 +334,72 @@ class LedgerRow extends StatelessWidget {
           ),
         );
       },
-      child: Semantics(
-        label:
-            '${e.item}, ${cat.label}, ${paymentLabel(e.payment)}${auto ? ', read from ${e.app ?? 'a notification'}' : ''}, '
-            '${isIn ? 'in ' : ''}${money(e.amount)}',
-        excludeSemantics: true,
-        button: true,
-        child: InkWell(
-          onTap: () => showExpenseSheet(context, existing: e),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 62),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: LayoutBuilder(
-                builder: (context, box) => Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: isIn ? k.tileIn : k.tile,
-                        borderRadius: BorderRadius.circular(10),
+      // Swiping back towards the previous tab still turns the page; only swipe to delete stays with the row.
+      child: PassBackSwipe(
+        child: Semantics(
+          label:
+              '${e.item}, ${cat.label}, ${paymentLabel(e.payment)}${auto ? ', read from ${e.app ?? 'a notification'}' : ''}, '
+              '${isIn ? 'in ' : ''}${money(e.amount)}',
+          excludeSemantics: true,
+          button: true,
+          child: InkWell(
+            onTap: () => showExpenseSheet(context, existing: e),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 62),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: LayoutBuilder(
+                  builder: (context, box) => Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: isIn ? k.tileIn : k.tile,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(cat.icon, size: 20, color: isIn ? k.moneyIn : k.tileIcon),
                       ),
-                      child: Icon(cat.icon, size: 20, color: isIn ? k.moneyIn : k.tileIcon),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            e.item,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 17, color: k.ink),
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  paymentLabel(e.payment),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 15, color: k.muted),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              e.item,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 17, color: k.ink),
+                            ),
+                            const SizedBox(height: 2),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    paymentLabel(e.payment),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 15, color: k.muted),
+                                  ),
                                 ),
-                              ),
-                              if (auto) ...[const SizedBox(width: 5), Icon(Icons.bolt, size: 14, color: k.muted)],
-                            ],
-                          ),
-                        ],
+                                if (auto) ...[const SizedBox(width: 5), Icon(Icons.bolt, size: 14, color: k.muted)],
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    // Never more than about half the row, so the name always shows.
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: box.maxWidth * 0.45),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Text(amount, maxLines: 1, style: amountStyle(17, color: isIn ? k.moneyIn : k.ink)),
+                      const SizedBox(width: 12),
+                      // Never more than about half the row, so the name always shows.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: box.maxWidth * 0.45),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(amount, maxLines: 1, style: amountStyle(17, color: isIn ? k.moneyIn : k.ink)),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

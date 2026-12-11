@@ -485,9 +485,17 @@ class _DayBars extends StatelessWidget {
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k.ink),
                 ),
               ),
-              spent[sel] < 0.005
-                  ? Text('Nothing spent', style: TextStyle(fontSize: 15, color: k.muted))
-                  : Text(money(spent[sel]), style: amountStyle(17, color: k.ink)),
+              const SizedBox(width: 8),
+              // Shrinks rather than overflows with very large text on a narrow phone.
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: spent[sel] < 0.005
+                      ? Text('Nothing spent', style: TextStyle(fontSize: 15, color: k.muted))
+                      : Text(money(spent[sel]), style: amountStyle(17, color: k.ink)),
+                ),
+              ),
             ],
           ),
         ),
