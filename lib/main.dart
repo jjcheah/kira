@@ -217,9 +217,13 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver, Tick
         position: _pillAt,
         stretch: _pillStretch,
         color: NavigationBarTheme.of(context).indicatorColor ?? Colors.transparent,
+        // No ripple or press flash on the tabs: the sliding pill is the only feedback.
+        child: Theme(
+        data: Theme.of(context).copyWith(splashFactory: NoSplash.splashFactory),
         child: NavigationBar(
         // The sliding pill underneath stands in for the bar's own highlight.
         indicatorColor: Colors.transparent,
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         selectedIndex: _tab,
         onDestinationSelected: _open,
         destinations: [
@@ -251,6 +255,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver, Tick
             label: 'Settings',
           ),
         ],
+        ),
         ),
         ),
       ),
